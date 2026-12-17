@@ -1,0 +1,21 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><body>
+<form>
+ <label for="fn">Prénom</label><input id="fn" name="firstName" data-expect="firstName">
+ <label for="ln">Nom</label><input id="ln" name="lastName" data-expect="lastName">
+ <label>Courriel <input name="courriel" type="text" data-expect="email"></label>
+ <label for="co">Nom de l'entreprise</label><input id="co" data-expect="organization">
+ <label for="ad">Adresse</label><input id="ad" data-expect="address">
+ <label for="bp">Code postal</label><input id="bp" data-expect="postalCode">
+ <label for="pa">Pays</label><select id="pa" data-expect="country"><option value="">--</option><option value="FR">France</option><option value="CM">Cameroun</option></select>
+ <label for="us">Nom d'utilisateur</label><input id="us" data-expect="">
+ <label for="pw">Mot de passe</label><input id="pw" type="password" data-expect="">
+ <label for="al">Déjà rempli (e-mail)</label><input id="al" type="email" value="ancien@x.com" data-expect="keep:ancien@x.com">
+ <div><p>Numéro de téléphone</p><input id="nolabel" data-expect="phone"></div>
+ <input type="hidden" name="email" data-expect="">
+ <label for="ci">Contact d'urgence</label><input id="ci" data-expect="">
+</form>
+<script>
+  window.__events = 0;
+  document.getElementById('fn').addEventListener('input', e => { window.__events++; window.__lastInput = e.target.value; });
+</script>
+</body></html>
