@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>AutoRemplir – Mon profil</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="../shared/fields.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="../icons/icon48.png" alt="" width="36" height="36">
+      <div>
+        <h1>Mon profil</h1>
+        <p class="muted">Ces informations restent dans ce navigateur (stockage local). Elles ne sont envoyées nulle part.</p>
+      </div>
+    </header>
+
+    <p class="warning">N'enregistrez ici ni mot de passe, ni numéro de carte bancaire, ni numéro de CNI ou de passeport : l'extension ne les chiffre pas.</p>
+
+    <form id="profile-form">
+      <section>
+        <h2>Informations</h2>
+        <div id="profile-fields" class="grid"></div>
+      </section>
+
+      <section>
+        <h2>Champs personnalisés</h2>
+        <p class="muted">Pour tout ce que le profil ne couvre pas. L'extension remplit le champ si sa question contient l'un des mots-clés (séparés par des virgules). Ces règles passent avant toutes les autres.</p>
+        <table id="custom-table">
+          <thead><tr><th>Nom</th><th>Mots-clés</th><th>Valeur</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <button type="button" id="add-custom" class="secondary">+ Ajouter un champ</button>
+      </section>
+
+      <section>
+        <h2>Réglages</h2>
+        <label class="check"><input type="checkbox" id="set-overwrite"> Remplacer les champs déjà remplis</label>
+        <label class="check"><input type="checkbox" id="set-highlight" checked> Entourer en vert les champs remplis</label>
+      </section>
+
+      <div class="actions">
+        <button type="submit" class="primary">Enregistrer</button>
+        <span id="saved" class="saved" hidden>Enregistré ✓</span>
+      </div>
+    </form>
+
+    <section>
+      <h2>Sauvegarde</h2>
+      <p class="muted">Exportez votre profil en JSON pour le réinstaller sur un autre ordinateur.</p>
+      <button type="button" id="export" class="secondary">Exporter</button>
+      <label class="secondary file-btn">Importer<input type="file" id="import" accept="application/json" hidden></label>
+      <p id="import-msg" class="muted"></p>
+    </section>
+
+    <section>
+      <h2>Raccourci clavier</h2>
+      <p class="muted">Par défaut <kbd>Alt+Shift+F</kbd>. Pour le changer, ouvrez <code>chrome://extensions/shortcuts</code>.</p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>
