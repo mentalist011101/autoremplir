@@ -1,0 +1,130 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<!--
+  Questions à choix. Le haut de la page imite la structure de Google Forms
+  (rôles ARIA radio / checkbox / listbox, liste déroulante qui s'ouvre dans une
+  fenêtre surgissante), le bas utilise du HTML natif.
+  data-expect-choice : option(s) qui doivent être sélectionnées (séparées par « ; »),
+  vide si rien ne doit l'être.
+-->
+<style>
+  [role=option][hidden-opt]{display:none}
+  .popup{border:1px solid #999;padding:4px;background:#fff}
+  [role=radio],[role=checkbox],[role=option]{display:block;padding:2px;cursor:pointer}
+</style>
+<body>
+<form>
+<div role="list">
+  <div role="listitem">
+    <div role="heading" id="q1">Sexe</div>
+    <div role="radiogroup" aria-labelledby="q1" data-expect-choice="Masculin">
+      <div role="radio" aria-checked="false" data-value="Masculin" aria-label="Masculin">Masculin</div>
+      <div role="radio" aria-checked="false" data-value="Féminin" aria-label="Féminin">Féminin</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" id="q2">Marital status</div>
+    <div role="radiogroup" aria-labelledby="q2" data-expect-choice="Single">
+      <div role="radio" aria-checked="false" data-value="Married" aria-label="Married">Married</div>
+      <div role="radio" aria-checked="false" data-value="Single" aria-label="Single">Single</div>
+      <div role="radio" aria-checked="false" data-value="__other_option__" aria-label="Other:">Other:</div>
+      <input type="text" aria-label="Other response" data-expect="">
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" id="q3">Highest level of education</div>
+    <div role="radiogroup" aria-labelledby="q3" data-expect-choice="Master's degree">
+      <div role="radio" aria-checked="false" data-value="Bachelor's degree" aria-label="Bachelor's degree">Bachelor's degree</div>
+      <div role="radio" aria-checked="false" data-value="Master's degree" aria-label="Master's degree">Master's degree</div>
+      <div role="radio" aria-checked="false" data-value="PhD" aria-label="PhD">PhD</div>
+    </div>
+  </div>
+  <div role="listitem" data-expect-choice="Français;Anglais">
+    <div role="heading">Langues parlées</div>
+    <div role="list">
+      <div role="checkbox" aria-checked="false" data-answer-value="Français" aria-label="Français">Français</div>
+      <div role="checkbox" aria-checked="false" data-answer-value="Anglais" aria-label="Anglais">Anglais</div>
+      <div role="checkbox" aria-checked="false" data-answer-value="Allemand" aria-label="Allemand">Allemand</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" id="q5">Pays de résidence</div>
+    <div role="listbox" aria-labelledby="q5" data-expect-choice="Cameroun">
+      <div role="option" aria-selected="true" data-value="">Choisir</div>
+      <div role="option" aria-selected="false" data-value="Bénin" hidden-opt>Bénin</div>
+      <div role="option" aria-selected="false" data-value="Cameroun" hidden-opt>Cameroun</div>
+      <div role="option" aria-selected="false" data-value="Congo" hidden-opt>Congo</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" id="q6">Sexe du tuteur</div>
+    <div role="radiogroup" aria-labelledby="q6" data-expect-choice="">
+      <div role="radio" aria-checked="false" data-value="Masculin" aria-label="Masculin">Masculin</div>
+      <div role="radio" aria-checked="false" data-value="Féminin" aria-label="Féminin">Féminin</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" id="q7">Comment avez-vous connu l'événement ?</div>
+    <div role="radiogroup" aria-labelledby="q7" data-expect-choice="">
+      <div role="radio" aria-checked="false" data-value="Facebook" aria-label="Facebook">Facebook</div>
+      <div role="radio" aria-checked="false" data-value="WhatsApp" aria-label="WhatsApp">WhatsApp</div>
+    </div>
+  </div>
+  <div role="listitem" data-expect-choice="">
+    <div role="checkbox" aria-checked="false" aria-label="M'envoyer une copie de mes réponses par e-mail">M'envoyer une copie</div>
+  </div>
+</div>
+
+<!-- HTML natif dans un grand fieldset qui englobe plusieurs questions -->
+<fieldset>
+  <legend>Informations personnelles</legend>
+  <label for="n1">Nom</label><input id="n1" data-expect="lastName">
+  <div data-expect-choice="Homme">
+    <p>Genre</p>
+    <label><input type="radio" name="genre" value="H"> Homme</label>
+    <label><input type="radio" name="genre" value="F"> Femme</label>
+  </div>
+  <div data-expect-choice="French;English">
+    <p>Languages spoken</p>
+    <label><input type="checkbox" name="lang" value="fr"> French</label>
+    <label><input type="checkbox" name="lang" value="en"> English</label>
+    <label><input type="checkbox" name="lang" value="es"> Spanish</label>
+  </div>
+  <label for="ms">Situation matrimoniale</label>
+  <select id="ms" data-expect-choice="Célibataire"><option value="">--</option><option>Marié(e)</option><option>Célibataire</option></select>
+  <label for="ag">Âge</label><input id="ag" type="number" data-expect="age">
+  <div data-expect-choice=""><label><input type="checkbox" name="cgu"> J'accepte les conditions</label></div>
+</fieldset>
+</form>
+
+<script>
+  // Imitation du comportement de Google Forms.
+  document.querySelectorAll('[role=radio]').forEach(r => r.addEventListener('click', () => {
+    r.closest('[role=radiogroup]').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', 'false'));
+    r.setAttribute('aria-checked', 'true');
+  }));
+  document.querySelectorAll('[role=checkbox]').forEach(c => c.addEventListener('click', () => {
+    c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+  }));
+  document.querySelectorAll('[role=listbox]').forEach(lb => lb.addEventListener('click', (e) => {
+    if (e.target.closest('.popup')) return;
+    const item = lb.closest('[role=listitem]');
+    const popup = document.createElement('div');
+    popup.className = 'popup';
+    popup.setAttribute('role', 'presentation');
+    lb.querySelectorAll('[role=option]').forEach(o => {
+      if (!o.dataset.value) return;
+      const c = document.createElement('div');
+      c.setAttribute('role', 'option');
+      c.dataset.value = o.dataset.value;
+      c.textContent = o.textContent;
+      c.addEventListener('click', () => {
+        lb.querySelectorAll('[role=option]').forEach(x => { x.setAttribute('aria-selected', 'false'); x.setAttribute('hidden-opt', ''); });
+        o.setAttribute('aria-selected', 'true'); o.removeAttribute('hidden-opt');
+        popup.remove();
+      });
+      popup.appendChild(c);
+    });
+    item.appendChild(popup);
+  }));
+</script>
+</body></html>
