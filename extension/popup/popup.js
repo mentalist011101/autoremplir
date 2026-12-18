@@ -33,6 +33,7 @@ function render(res) {
   const notes = [];
   if (res.skippedThirdParty) notes.push(`${res.skippedThirdParty} champ(s) sur un tiers (parent, tuteur…) laissé(s) vide(s).`);
   if (res.skippedNotEmpty) notes.push(`${res.skippedNotEmpty} champ(s) déjà rempli(s), non modifié(s).`);
+  if (res.noOption) notes.push(`${res.noOption} question(s) à choix sans option correspondant à votre profil.`);
   if (res.missingValue) notes.push(`${res.missingValue} champ(s) reconnu(s) mais absent(s) de votre profil.`);
   if (res.unknown) notes.push(`${res.unknown} champ(s) non reconnu(s).`);
   if (notes.length) lines.push(`<p class="small">${notes.join("<br>")}</p>`);
