@@ -4,7 +4,7 @@ Extension Chrome (Manifest V3) qui remplit les formulaires avec votre profil : G
 
 ## Installation (mode développeur)
 
-1. Clonez le dépôt : `git clone <url-du-depot>`.
+1. Clonez le dépôt : `git clone https://github.com/mentalist011101/autoremplir`.
 2. Ouvrez `chrome://extensions` et activez le **Mode développeur** (en haut à droite).
 3. Cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier **`extension/`** du dépôt.
 4. La page « Mon profil » s'ouvre : remplissez-la et cliquez sur **Enregistrer**.
@@ -26,10 +26,22 @@ Quelques garde-fous :
 - « Nom et prénom » → nom complet ; « Prénom » → prénom ; « Nom » → nom ; « Nom de l'entreprise » → établissement.
 - « Date et lieu de naissance » → `25/01/2004 à Ville` ; un champ de type date reçoit `AAAA-MM-JJ`.
 - Les **champs personnalisés** (page Mon profil) passent avant tout le reste : utile pour un matricule, un numéro d'étudiant, une réponse que vous retapez souvent.
+- L'âge est calculé à partir de la date de naissance.
 
-## Limites connues (V1)
+## Questions à choix
 
-- Cases à cocher, boutons radio et listes déroulantes de Google Forms (qui ne sont pas de vrais `<select>`) ne sont pas remplis.
+Boutons radio, cases à cocher et listes déroulantes sont pris en charge, en HTML natif comme dans Google Forms (rôles ARIA `radio`, `checkbox`, `listbox`). L'extension lit le titre de la question, puis choisit l'option qui correspond à votre profil :
+
+- **Synonymes connus** : « Homme » sélectionne aussi Masculin, Male ou M ; « Célibataire » sélectionne Single ; « Français » sélectionne French ; « Master » sélectionne Master's degree ou Bac+5, etc. (`AF_SYNONYMS` dans `shared/fields.js`).
+- **Plusieurs formulations** : dans le profil, séparez-les par `|`, de la plus précise à la plus générale. Exemple : `Master 2 | M2 | Bac+5`. La première sert aussi aux champs texte.
+- **Listes** : « Langues parlées » (`Français, Anglais`) coche une case par langue.
+- L'extension ne choisit jamais « Autre », ne coche jamais une case isolée (« J'accepte les conditions », « M'envoyer une copie ») et ne décoche rien.
+- Si aucune option ne correspond, la question est laissée telle quelle et signalée dans le résumé.
+
+## Limites connues
+
+- Grilles à choix multiples, échelles linéaires et questions de fichier ne sont pas remplies.
+- Le support de Google Forms repose sur sa structure actuelle (rôles ARIA) : si Google la modifie, il faudra adapter le script.
 - Un formulaire intégré dans une autre page (iframe) n'est pas rempli : ouvrez-le directement.
 - Pages interdites aux extensions : `chrome://`, Chrome Web Store, PDF.
 - La reconnaissance repose sur des mots-clés : un libellé inhabituel peut ne pas être reconnu. Ajoutez alors un champ personnalisé.
@@ -51,13 +63,13 @@ extension/                   dossier à charger dans Chrome
   options/                   page « Mon profil », export / import JSON
   icons/
 tests/
-  pages/                     formulaires d'essai (type Google Forms, classique, anglais)
+  pages/                     formulaires d'essai (type Google Forms, classique, anglais, questions à choix)
   run.mjs                    exécute l'extension sur chaque page et vérifie chaque champ
 ```
 
 ## Tests
 
-Chaque champ des pages de `tests/pages/` porte un attribut `data-expect` (valeur attendue, ou vide s'il ne doit pas être rempli). Pour lancer les tests :
+Chaque champ des pages de `tests/pages/` porte un attribut `data-expect` (valeur attendue, ou vide s'il ne doit pas être rempli). Chaque question à choix porte `data-expect-choice` (options attendues séparées par `;`, ou vide). Pour lancer les tests :
 
 ```bash
 cd tests
