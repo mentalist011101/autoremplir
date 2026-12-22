@@ -2,6 +2,7 @@ const FILES = ["shared/fields.js", "shared/storage.js", "content/filler.js"];
 const $ = (id) => document.getElementById(id);
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
 let profileFilled = false;
 
@@ -9,10 +10,11 @@ async function showProfileStatus() {
   const state = await globalThis.AF_loadState({ migrate: true });
   const active = globalThis.AF_activeProfile(state);
 
-  // Sélecteur de profil : affiché seulement s'il y en a plusieurs.
-  const row = $("profile-row");
+  // Plusieurs profils : liste déroulante ; un seul : son nom.
   const select = $("profile-select");
-  row.hidden = state.profiles.length < 2;
+  select.hidden = state.profiles.length < 2;
+  $("profile-name").hidden = state.profiles.length >= 2;
+  $("profile-name").textContent = active.name;
   select.innerHTML = "";
   for (const p of state.profiles) {
     const opt = document.createElement("option");
@@ -22,12 +24,22 @@ async function showProfileStatus() {
   }
   select.value = active.id;
 
-  const count = Object.values(active.data).filter(v => v && String(v).trim()).length;
-  profileFilled = count > 0 || active.custom.some(c => c.keywords && c.value);
-  $("profile-status").textContent = count
-    ? `${count} information(s) dans le profil « ${active.name} ».`
-    : `Le profil « ${active.name} » est vide : remplissez-le d'abord.`;
+  // Jauge : part des champs du profil renseignés.
+  const totalFields = globalThis.AF_PROFILE_FIELDS.length;
+  const count = globalThis.AF_PROFILE_FIELDS.filter(f => String(active.data[f.key] || "").trim()).length;
+  const customs = active.custom.filter(c => c.keywords && c.value).length;
+  $("profile-count").textContent = `${count} / ${totalFields}`;
+  $("meter-fill").style.width = `${Math.round((count / totalFields) * 100)}%`;
+  profileFilled = count > 0 || customs > 0;
+  $("profile-status").textContent = profileFilled
+    ? `${plural(count, "information", "informations")}${customs ? `, ${plural(customs, "champ personnalisé", "champs personnalisés")}` : ""}.`
+    : "Profil vide : complétez-le d'abord.";
   $("fill").disabled = !profileFilled;
+
+  // Suggestions apprises en attente.
+  const n = state.suggestions.length;
+  $("suggestions-link").hidden = n === 0;
+  $("suggestions-text").textContent = `${plural(n, "suggestion apprise", "suggestions apprises")} à valider`;
 }
 
 $("profile-select").addEventListener("change", async (e) => {
@@ -39,34 +51,34 @@ $("profile-select").addEventListener("change", async (e) => {
 async function showShortcut() {
   const cmds = await chrome.commands.getAll();
   const cmd = cmds.find(c => c.name === "fill-form");
-  $("shortcut").textContent = cmd && cmd.shortcut ? cmd.shortcut : "non défini";
+  $("shortcut").textContent = cmd && cmd.shortcut ? cmd.shortcut : "—";
 }
 
 function render(res) {
   const box = $("result");
   box.hidden = false;
-  box.className = "";
+  box.className = "ticket";
   if (!res) {
-    box.className = "error";
-    box.textContent = "Aucun résultat : la page n'a peut-être pas de formulaire accessible.";
+    box.className = "ticket error";
+    box.innerHTML = `<p class="label-mono">Rien à remplir</p><p class="notes">La page n'a pas de formulaire accessible.</p>`;
     return;
   }
   if (res.busy && !res.total) {
-    box.textContent = "Un remplissage est déjà en cours sur cette page.";
+    box.innerHTML = `<p class="label-mono">Patience</p><p class="notes">Un remplissage est déjà en cours sur cette page.</p>`;
     return;
   }
   const lines = [];
-  lines.push(`<span class="ok">${res.filled.length} champ(s) rempli(s)</span> sur ${res.total} détecté(s)`
-    + (res.profileName ? ` avec le profil « ${escapeHtml(res.profileName)} ».` : "."));
+  lines.push(`<div class="head"><span class="label-mono">Rempli${res.profileName ? ` · ${escapeHtml(res.profileName)}` : ""}</span>`
+    + `<span><span class="big">${res.filled.length}</span><span class="muted small"> / ${res.total}</span></span></div>`);
   if (res.filled.length) lines.push("<ul>" + res.filled.map(f => `<li>${escapeHtml(f)}</li>`).join("") + "</ul>");
   const notes = [];
-  if (res.skippedThirdParty) notes.push(`${res.skippedThirdParty} champ(s) sur un tiers (parent, tuteur…) laissé(s) vide(s).`);
-  if (res.skippedNotEmpty) notes.push(`${res.skippedNotEmpty} champ(s) déjà rempli(s), non modifié(s).`);
-  if (res.noOption) notes.push(`${res.noOption} question(s) à choix sans option correspondant à votre profil.`);
-  if (res.missingValue) notes.push(`${res.missingValue} champ(s) reconnu(s) mais absent(s) de votre profil.`);
-  if (res.unknown) notes.push(`${res.unknown} champ(s) non reconnu(s).`);
-  if (notes.length) lines.push(`<p class="small">${notes.join("<br>")}</p>`);
-  lines.push(`<p class="small">Vérifiez avant d'envoyer.</p>`);
+  if (res.skippedThirdParty) notes.push(`${plural(res.skippedThirdParty, "champ", "champs")} sur un tiers (parent, tuteur…) laissé(s) vide(s).`);
+  if (res.skippedNotEmpty) notes.push(`${plural(res.skippedNotEmpty, "champ déjà rempli", "champs déjà remplis")}, non modifié(s).`);
+  if (res.noOption) notes.push(`${plural(res.noOption, "question à choix", "questions à choix")} sans option correspondante.`);
+  if (res.missingValue) notes.push(`${plural(res.missingValue, "champ reconnu", "champs reconnus")} mais absent(s) du profil.`);
+  if (res.unknown) notes.push(`${plural(res.unknown, "champ non reconnu", "champs non reconnus")}.`);
+  if (notes.length) lines.push(`<div class="notes">${notes.map(n => `<p>${n}</p>`).join("")}</div>`);
+  lines.push(`<p class="check">Relisez avant d'envoyer.</p>`);
   box.innerHTML = lines.join("");
 }
 
@@ -78,18 +90,18 @@ $("fill").addEventListener("click", async () => {
   } catch (err) {
     const box = $("result");
     box.hidden = false;
-    box.className = "error";
-    box.textContent = "Impossible de remplir cette page (page interne de Chrome, Web Store, PDF…).";
+    box.className = "ticket error";
+    box.innerHTML = `<p class="label-mono">Page inaccessible</p><p class="notes">Chrome n'autorise pas les extensions sur cette page (pages internes, Web Store, PDF…).</p>`;
     console.warn(err);
   } finally {
     $("fill").disabled = !profileFilled;
   }
 });
 
-$("open-options").addEventListener("click", (e) => {
-  e.preventDefault();
-  chrome.runtime.openOptionsPage();
-});
+const openOptions = (hash) => chrome.tabs.create({ url: chrome.runtime.getURL("options/options.html" + (hash || "")) });
+$("open-options").addEventListener("click", (e) => { e.preventDefault(); openOptions(""); });
+$("suggestions-link").addEventListener("click", (e) => { e.preventDefault(); openOptions("#suggestions"); });
 
+$("version").textContent = "v" + chrome.runtime.getManifest().version;
 showProfileStatus();
 showShortcut();

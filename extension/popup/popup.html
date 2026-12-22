@@ -2,28 +2,48 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="../ui/theme.css">
   <link rel="stylesheet" href="popup.css">
 </head>
-<body>
-  <header>
-    <img src="../icons/icon32.png" alt="" width="20" height="20">
-    <h1>AutoRemplir</h1>
+<body class="paper-grain">
+  <header class="top">
+    <img src="../icons/icon48.png" alt="" width="34" height="34">
+    <div>
+      <h1>AutoRemplir</h1>
+      <p class="eyebrow">Il remplit, vous relisez.</p>
+    </div>
   </header>
 
-  <label id="profile-row" class="profile-row" hidden>Profil
-    <select id="profile-select"></select>
-  </label>
-  <p id="profile-status" class="muted"></p>
+  <section class="card profile">
+    <div class="row">
+      <span class="label-mono">Profil</span>
+      <span id="profile-count" class="chip"></span>
+    </div>
+    <select id="profile-select" class="input" hidden aria-label="Profil utilisé pour remplir"></select>
+    <p id="profile-name" class="profile-name" hidden></p>
+    <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+    <p id="profile-status" class="muted small"></p>
+  </section>
 
-  <button id="fill" class="primary">Remplir cette page</button>
-  <p class="muted small">Raccourci : <kbd id="shortcut">Alt+Shift+F</kbd></p>
+  <button id="fill" class="btn btn-primary fill">
+    <span>Remplir cette page</span>
+    <kbd id="shortcut">Alt+Shift+F</kbd>
+  </button>
 
-  <div id="result" hidden></div>
+  <section id="result" class="ticket" hidden aria-live="polite"></section>
+
+  <a href="#" id="suggestions-link" class="suggest" hidden>
+    <span class="dot" aria-hidden="true"></span>
+    <span id="suggestions-text"></span>
+    <span aria-hidden="true">→</span>
+  </a>
 
   <footer>
-    <a href="#" id="open-options">Profils et réponses enregistrées</a>
+    <a href="#" id="open-options">Profils, réponses et réglages</a>
+    <span id="version" class="label-mono"></span>
   </footer>
 
+  <script src="../shared/fields.js"></script>
   <script src="../shared/storage.js"></script>
   <script src="popup.js"></script>
 </body>

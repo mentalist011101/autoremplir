@@ -11,13 +11,18 @@ globalThis.AF_toast = function (message, kind) {
     host.id = "autoremplir-toast";
     host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;";
     const shadow = host.attachShadow({ mode: "open" });
+    const accent = kind === "error" ? "#e8763a" : "#e0661c";
     const box = document.createElement("div");
-    box.style.cssText = "font:14px/1.4 system-ui,sans-serif;color:#f9fafb;padding:12px 14px;border-radius:10px;"
-      + "box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:340px;background:" + (kind === "error" ? "#7f1d1d" : "#111827");
-    const title = document.createElement("b");
-    title.style.color = kind === "error" ? "#fecaca" : "#86efac";
-    title.textContent = "AutoRemplir";
-    box.append(title, document.createTextNode(" : " + message));   // textContent : pas d'injection HTML
+    box.style.cssText = "font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#f7f3ea;background:#16181d;"
+      + "padding:12px 16px 13px;border-radius:6px;max-width:340px;border-left:4px solid " + accent + ";"
+      + "box-shadow:3px 3px 0 rgba(22,24,29,.28),0 12px 28px -12px rgba(22,24,29,.6)";
+    const title = document.createElement("span");
+    title.style.cssText = "display:block;font:600 10px/1 ui-monospace,monospace;letter-spacing:.16em;"
+      + "text-transform:uppercase;margin-bottom:6px;color:" + accent;
+    title.textContent = kind === "error" ? "AutoRemplir · attention" : "AutoRemplir";
+    const text = document.createElement("span");
+    text.textContent = message.charAt(0).toUpperCase() + message.slice(1);   // textContent : pas d'injection HTML
+    box.append(title, text);
     shadow.append(box);
     document.documentElement.appendChild(host);
     setTimeout(() => host.remove(), 6000);

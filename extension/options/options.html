@@ -2,83 +2,138 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>AutoRemplir – Profils et réponses</title>
+  <title>AutoRemplir · Profils et réponses</title>
+  <link rel="stylesheet" href="../ui/theme.css">
   <link rel="stylesheet" href="options.css">
   <script src="../shared/fields.js"></script>
   <script src="../shared/storage.js"></script>
 </head>
-<body>
-  <main>
-    <header>
-      <img src="../icons/icon48.png" alt="" width="36" height="36">
-      <div>
+<body class="paper-grain">
+  <div class="layout">
+    <aside class="side">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="" width="36" height="36">
+        <div>
+          <strong>AutoRemplir</strong>
+          <span id="version" class="label-mono"></span>
+        </div>
+      </div>
+      <nav aria-label="Sections">
+        <a href="#profil"><span class="num">01</span> Profil</a>
+        <a href="#champs"><span class="num">02</span> Champs personnalisés</a>
+        <a href="#reponses"><span class="num">03</span> Réponses <span id="nav-snippets" class="count"></span></a>
+        <a href="#suggestions"><span class="num">04</span> Suggestions <span id="nav-suggestions" class="count count-rust"></span></a>
+        <a href="#reglages"><span class="num">05</span> Réglages</a>
+        <a href="#sauvegarde"><span class="num">06</span> Sauvegarde</a>
+      </nav>
+      <p class="privacy">Tout reste dans ce navigateur. Rien n'est envoyé nulle part.</p>
+    </aside>
+
+    <main>
+      <header class="page-head">
+        <p class="eyebrow">Une fois saisi, plus jamais retapé.</p>
         <h1>Profils et réponses</h1>
-        <p class="muted">Ces informations restent dans ce navigateur (stockage local). Elles ne sont envoyées nulle part.</p>
+      </header>
+
+      <p class="notice warn">N'enregistrez ici ni mot de passe, ni numéro de carte bancaire, ni numéro de CNI ou de passeport : l'extension ne les chiffre pas.</p>
+
+      <div id="stale" class="notice" hidden>
+        <p>Vos profils ou réponses ont été modifiés ailleurs (popup ou autre onglet). En enregistrant, vos modifications de cette page s'ajoutent à cette nouvelle version.</p>
+        <button type="button" id="reload" class="btn btn-sm">Abandonner mes modifications et recharger</button>
       </div>
-    </header>
 
-    <p class="warning">N'enregistrez ici ni mot de passe, ni numéro de carte bancaire, ni numéro de CNI ou de passeport : l'extension ne les chiffre pas.</p>
+      <form id="profile-form">
+        <!-- 01 Profil -->
+        <section id="profil" class="card section">
+          <div class="section-head">
+            <span class="label-mono">01 · Profil</span>
+            <h2>Profil <span id="profile-name-title" class="title-accent"></span></h2>
+          </div>
+          <div class="profile-bar">
+            <select id="profile-select" class="input" aria-label="Profil à modifier"></select>
+            <button type="button" id="profile-new" class="btn btn-sm">+ Nouveau</button>
+            <button type="button" id="profile-duplicate" class="btn btn-sm btn-ghost">Dupliquer</button>
+            <button type="button" id="profile-rename" class="btn btn-sm btn-ghost">Renommer</button>
+            <button type="button" id="profile-delete" class="btn btn-sm btn-ghost btn-danger">Supprimer</button>
+          </div>
+          <p class="hint">Plusieurs profils pour plusieurs contextes, par exemple « Étudiant » et « Pro ». Le profil choisi ici devient le profil actif ; on peut aussi en changer dans le popup.</p>
+          <div id="profile-fields"></div>
+        </section>
 
-    <p id="stale" class="warning" hidden>Vos profils ou réponses ont été modifiés ailleurs (popup ou autre onglet). En enregistrant, vos modifications de cette page s'ajoutent à cette nouvelle version. <button type="button" id="reload" class="secondary">Abandonner mes modifications et recharger</button></p>
+        <!-- 02 Champs personnalisés -->
+        <section id="champs" class="card section">
+          <div class="section-head">
+            <span class="label-mono">02 · Champs personnalisés</span>
+            <h2>Ce que le profil ne prévoit pas</h2>
+          </div>
+          <p class="hint">Matricule, numéro d'étudiant, réponse courte que vous retapez souvent… L'extension remplit le champ si sa question contient l'un des mots-clés (séparés par des virgules). Ces règles passent avant toutes les autres et sont propres au profil.</p>
+          <table id="custom-table">
+            <thead><tr><th>Nom</th><th>Mots-clés</th><th>Valeur</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <button type="button" id="add-custom" class="btn btn-sm">+ Ajouter un champ</button>
+        </section>
 
-    <form id="profile-form">
-      <section class="profile-bar">
-        <label for="profile-select">Profil</label>
-        <select id="profile-select"></select>
-        <button type="button" id="profile-new" class="secondary">Nouveau</button>
-        <button type="button" id="profile-duplicate" class="secondary">Dupliquer</button>
-        <button type="button" id="profile-rename" class="secondary">Renommer</button>
-        <button type="button" id="profile-delete" class="secondary danger">Supprimer</button>
-        <p class="muted full">Plusieurs profils pour plusieurs contextes, par exemple « Étudiant » (e-mail personnel, école) et « Pro » (e-mail professionnel, entreprise). Le profil utilisé se choisit dans le popup.</p>
+        <!-- 03 Réponses -->
+        <section id="reponses" class="card section">
+          <div class="section-head">
+            <span class="label-mono">03 · Réponses réutilisables</span>
+            <h2>Vos textes longs, à portée de clic droit</h2>
+          </div>
+          <p class="hint">Présentation, motivation, biographie… Dans n'importe quel champ : <strong>clic droit → AutoRemplir → Insérer une réponse</strong>. Le texte est inséré à l'endroit du curseur. Communes à tous les profils.</p>
+          <div id="snippets"></div>
+          <button type="button" id="add-snippet" class="btn btn-sm">+ Ajouter une réponse</button>
+        </section>
+      </form>
+
+      <!-- 04 Suggestions (hors du formulaire : chaque action s'enregistre aussitôt) -->
+      <section id="suggestions" class="card section">
+        <div class="section-head">
+          <span class="label-mono">04 · Suggestions apprises</span>
+          <h2>Ce que vous avez tapé à la main</h2>
+        </div>
+        <p class="hint">Après un remplissage, quand vous tapez vous-même dans un champ que l'extension n'a pas rempli, elle vous propose de le retenir. Rien n'est ajouté sans votre accord. Jamais de mot de passe, de carte bancaire, de numéro d'identité ni d'information sur un tiers.</p>
+        <div id="suggestion-list"></div>
+        <p id="suggestion-empty" class="empty">Aucune suggestion pour l'instant.</p>
       </section>
 
-      <section>
-        <h2>Informations du profil <span id="profile-name-title"></span></h2>
-        <div id="profile-fields" class="grid"></div>
+      <!-- 05 Réglages -->
+      <section id="reglages" class="card section">
+        <div class="section-head">
+          <span class="label-mono">05 · Réglages</span>
+          <h2>Comportement</h2>
+        </div>
+        <label class="switch"><input type="checkbox" id="set-learn" form="profile-form">
+          <span><strong>Apprendre de mes saisies</strong><small>Proposer de retenir ce que je tape à la main (suggestions à valider).</small></span></label>
+        <label class="switch"><input type="checkbox" id="set-highlight" form="profile-form">
+          <span><strong>Entourer les champs remplis</strong><small>Un contour vert pour repérer d'un coup d'œil ce qui a été rempli.</small></span></label>
+        <label class="switch"><input type="checkbox" id="set-overwrite" form="profile-form">
+          <span><strong>Remplacer les champs déjà remplis</strong><small>Désactivé, l'extension ne touche jamais à ce que vous avez déjà saisi.</small></span></label>
+        <p class="hint">Raccourci clavier : <kbd>Alt+Shift+F</kbd> par défaut. Pour le changer, ouvrez <code>chrome://extensions/shortcuts</code>.</p>
       </section>
 
-      <section>
-        <h2>Champs personnalisés du profil</h2>
-        <p class="muted">Pour tout ce que le profil ne couvre pas. L'extension remplit le champ si sa question contient l'un des mots-clés (séparés par des virgules). Ces règles passent avant toutes les autres.</p>
-        <table id="custom-table">
-          <thead><tr><th>Nom</th><th>Mots-clés</th><th>Valeur</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <button type="button" id="add-custom" class="secondary">+ Ajouter un champ</button>
+      <!-- 06 Sauvegarde -->
+      <section id="sauvegarde" class="card section">
+        <div class="section-head">
+          <span class="label-mono">06 · Sauvegarde</span>
+          <h2>Changer d'ordinateur</h2>
+        </div>
+        <p class="hint">Exportez profils et réponses en JSON pour les réinstaller ailleurs. L'import remplace tout le contenu actuel (une confirmation est demandée).</p>
+        <div class="row-actions">
+          <button type="button" id="export" class="btn btn-sm">Exporter</button>
+          <label class="btn btn-sm btn-ghost">Importer<input type="file" id="import" accept="application/json" hidden></label>
+        </div>
+        <p id="import-msg" class="hint"></p>
       </section>
+    </main>
+  </div>
 
-      <section>
-        <h2>Réponses réutilisables</h2>
-        <p class="muted">Textes longs que vous retapez souvent : présentation, motivation, biographie… Dans n'importe quel champ, faites un <strong>clic droit → AutoRemplir → Insérer une réponse</strong>. Le texte est inséré à l'endroit du curseur. Ces réponses sont communes à tous les profils.</p>
-        <div id="snippets"></div>
-        <button type="button" id="add-snippet" class="secondary">+ Ajouter une réponse</button>
-      </section>
+  <div class="savebar">
+    <span id="dirty-state" class="label-mono">Tout est enregistré</span>
+    <span id="saved" class="saved" hidden>Enregistré ✓</span>
+    <button type="submit" form="profile-form" class="btn btn-primary">Enregistrer</button>
+  </div>
 
-      <section>
-        <h2>Réglages</h2>
-        <label class="check"><input type="checkbox" id="set-overwrite"> Remplacer les champs déjà remplis</label>
-        <label class="check"><input type="checkbox" id="set-highlight" checked> Entourer en vert les champs remplis</label>
-      </section>
-
-      <div class="actions sticky">
-        <button type="submit" class="primary">Enregistrer</button>
-        <span id="saved" class="saved" hidden>Enregistré ✓</span>
-      </div>
-    </form>
-
-    <section>
-      <h2>Sauvegarde</h2>
-      <p class="muted">Exportez profils et réponses en JSON pour les réinstaller sur un autre ordinateur. L'import remplace tout le contenu actuel.</p>
-      <button type="button" id="export" class="secondary">Exporter</button>
-      <label class="secondary file-btn">Importer<input type="file" id="import" accept="application/json" hidden></label>
-      <p id="import-msg" class="muted"></p>
-    </section>
-
-    <section>
-      <h2>Raccourci clavier</h2>
-      <p class="muted">Par défaut <kbd>Alt+Shift+F</kbd>. Pour le changer, ouvrez <code>chrome://extensions/shortcuts</code>.</p>
-    </section>
-  </main>
   <script src="options.js"></script>
 </body>
 </html>

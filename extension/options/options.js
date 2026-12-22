@@ -7,51 +7,84 @@ let knownSnippetIds = new Set();   // réponses affichées ici (pour fusionner a
 let dirty = false;         // modifications non enregistrées
 let writing = false;       // écriture en cours par cette page (ignorée par onChanged)
 
+// Regroupement des champs du profil par thème.
+const GROUPS = [
+  ["Identité", ["firstName", "lastName", "fullName", "gender", "birthDate", "birthPlace", "nationality", "maritalStatus"]],
+  ["Contact", ["email", "phone", "address", "city", "postalCode", "country"]],
+  ["Parcours", ["profession", "organization", "educationLevel", "fieldOfStudy", "languages"]],
+  ["En ligne", ["linkedin", "github", "website"]]
+];
+const SUGGESTION_KINDS = { custom: "Nouveau champ", profile: "Champ du profil", snippet: "Réponse réutilisable" };
+
 // ---------- Construction des éléments ----------
 function buildProfileFields() {
   const box = $("profile-fields");
-  for (const f of FIELDS) {
+  const placed = new Set();
+  const makeField = (f) => {
     const wrap = document.createElement("div");
     wrap.className = "field";
     const label = document.createElement("label");
     label.htmlFor = "p-" + f.key;
     label.textContent = f.label;
     const input = document.createElement("input");
+    input.className = "input";
     input.type = f.type || "text";
     input.id = "p-" + f.key;
     input.dataset.key = f.key;
     input.autocomplete = "off";
     wrap.append(label, input);
     if (f.hint) {
-      const hint = document.createElement("div");
+      const hint = document.createElement("p");
       hint.className = "hint";
       hint.textContent = f.hint;
       wrap.append(hint);
     }
-    box.append(wrap);
-  }
+    placed.add(f.key);
+    return wrap;
+  };
+  const addGroup = (title, fields) => {
+    if (!fields.length) return;
+    const group = document.createElement("div");
+    group.className = "group";
+    const t = document.createElement("span");
+    t.className = "label-mono";
+    t.textContent = title;
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    fields.forEach(f => grid.append(makeField(f)));
+    group.append(t, grid);
+    box.append(group);
+  };
+  for (const [title, keys] of GROUPS) addGroup(title, keys.map(k => FIELDS.find(f => f.key === k)).filter(Boolean));
+  addGroup("Autres", FIELDS.filter(f => !placed.has(f.key)));   // champ ajouté plus tard sans groupe
 }
 
 function removeButton(onClick) {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "remove";
+  btn.className = "icon-btn";
   btn.title = "Supprimer";
+  btn.setAttribute("aria-label", "Supprimer");
   btn.textContent = "×";
-  btn.addEventListener("click", onClick);
+  btn.addEventListener("click", () => { onClick(); markDirty(); });
   return btn;
+}
+
+function textInput(name, placeholder, value) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "input";
+  input.dataset.name = name;
+  input.placeholder = placeholder;
+  input.value = value || "";
+  return input;
 }
 
 function addCustomRow(item = {}) {
   const tr = document.createElement("tr");
   for (const [name, placeholder] of [["label", "Ex. Matricule"], ["keywords", "matricule, numero etudiant"], ["value", "Votre valeur"]]) {
     const td = document.createElement("td");
-    const input = document.createElement("input");
-    input.type = "text";
-    input.dataset.name = name;
-    input.placeholder = placeholder;
-    input.value = item[name] || "";
-    td.append(input);
+    td.append(textInput(name, placeholder, item[name]));
     tr.append(td);
   }
   const td = document.createElement("td");
@@ -62,23 +95,19 @@ function addCustomRow(item = {}) {
 
 function addSnippetRow(item = {}) {
   const box = document.createElement("div");
-  box.className = "snippet";
+  box.className = "item snippet";
   box.dataset.id = item.id || globalThis.AF_newId();
   const head = document.createElement("div");
-  head.className = "snippet-head";
-  const title = document.createElement("input");
-  title.type = "text";
-  title.dataset.name = "title";
-  title.placeholder = "Titre affiché dans le menu, ex. Présentation courte";
-  title.value = item.title || "";
-  head.append(title, removeButton(() => box.remove()));
+  head.className = "item-head";
+  head.append(textInput("title", "Titre affiché dans le menu, ex. Présentation courte", item.title), removeButton(() => box.remove()));
   const text = document.createElement("textarea");
+  text.className = "input";
   text.dataset.name = "text";
   text.rows = 4;
   text.placeholder = "Le texte à insérer";
   text.value = item.text || "";
   const count = document.createElement("div");
-  count.className = "hint";
+  count.className = "counter";
   const updateCount = () => { count.textContent = `${text.value.length} caractères`; };
   text.addEventListener("input", updateCount);
   updateCount();
@@ -147,19 +176,152 @@ function formToSnippets() {
 function settingsToForm() {
   $("set-overwrite").checked = !!state.settings.overwrite;
   $("set-highlight").checked = state.settings.highlight !== false;
+  $("set-learn").checked = state.settings.learn !== false;
 }
 
 function formToSettings() {
-  state.settings = { overwrite: $("set-overwrite").checked, highlight: $("set-highlight").checked };
+  state.settings = {
+    overwrite: $("set-overwrite").checked,
+    highlight: $("set-highlight").checked,
+    learn: $("set-learn").checked
+  };
 }
 
+function renderCounts() {
+  $("nav-snippets").textContent = state.snippets.length || "";
+  $("nav-suggestions").textContent = state.suggestions.length || "";
+}
+
+// ---------- Suggestions apprises ----------
+const fieldLabel = (key) => (FIELDS.find(f => f.key === key) || {}).label || key;
+
+function renderSuggestions() {
+  const list = $("suggestion-list");
+  list.innerHTML = "";
+  $("suggestion-empty").hidden = state.suggestions.length > 0;
+  for (const s of [...state.suggestions].reverse()) {     // les plus récentes en haut
+    const card = document.createElement("div");
+    card.className = "item suggestion";
+    card.dataset.id = s.id;
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const chip = document.createElement("span");
+    chip.className = "chip chip-rust";
+    chip.textContent = s.kind === "profile" ? `${SUGGESTION_KINDS.profile} · ${fieldLabel(s.key)}` : SUGGESTION_KINDS[s.kind];
+    const site = document.createElement("span");
+    site.className = "site";
+    const when = s.date ? new Date(s.date) : null;
+    site.textContent = [s.site, when && !isNaN(when) ? when.toLocaleDateString("fr-FR") : ""].filter(Boolean).join(" · ");
+    meta.append(chip, site);
+
+    const question = document.createElement("p");
+    question.className = "question";
+    question.textContent = `« ${s.label} »`;
+
+    // Champs modifiables avant validation.
+    const fields = document.createElement("div");
+    fields.className = "fields";
+    const addField = (labelText, el, wide) => {
+      const wrap = document.createElement("div");
+      if (wide) wrap.className = "wide";
+      const l = document.createElement("label");
+      l.textContent = labelText;
+      wrap.append(l, el);
+      fields.append(wrap);
+    };
+    if (s.kind === "snippet") {
+      addField("Titre dans le menu", textInput("title", "Titre", s.label.slice(0, 45)), true);
+      const ta = document.createElement("textarea");
+      ta.className = "input";
+      ta.dataset.name = "value";
+      ta.rows = 4;
+      ta.value = s.value;
+      addField("Texte", ta, true);
+    } else {
+      if (s.kind === "custom") {
+        addField("Nom", textInput("label", "Nom", s.label));
+        addField("Mots-clés", textInput("keywords", "mots-clés", s.keywords));
+      }
+      addField("Valeur", textInput("value", "Valeur", s.value), s.kind === "profile");
+      // Profil destinataire.
+      const sel = document.createElement("select");
+      sel.className = "input";
+      sel.dataset.name = "profile";
+      for (const p of state.profiles) {
+        const o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = p.name;
+        sel.append(o);
+      }
+      sel.value = state.activeProfileId;
+      addField("Dans le profil", sel, s.kind === "profile");
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    const btn = (text, cls, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-sm " + cls;
+      b.textContent = text;
+      b.addEventListener("click", () => fn(card, s));
+      return b;
+    };
+    actions.append(
+      btn(s.kind === "snippet" ? "Ajouter aux réponses" : "Ajouter au profil", "btn-primary", acceptSuggestion),
+      btn("Ignorer", "btn-ghost", (c, sg) => dropSuggestion(sg, false)),
+      btn("Ne plus proposer pour cette question", "btn-ghost", (c, sg) => dropSuggestion(sg, true))
+    );
+    card.append(meta, question, fields, actions);
+    list.append(card);
+  }
+  renderCounts();
+}
+
+async function acceptSuggestion(card, s) {
+  const get = (n) => { const el = card.querySelector(`[data-name="${n}"]`); return el ? el.value.trim() : ""; };
+  const value = s.kind === "snippet" ? card.querySelector('[data-name="value"]').value : get("value");
+  if (!value.trim()) return;
+  await save();                                     // ne pas perdre le formulaire en cours
+  const latest = await globalThis.AF_loadState();
+  if (s.kind === "snippet") {
+    latest.snippets.push({ id: globalThis.AF_newId(), title: get("title") || s.label.slice(0, 45), text: value });
+  } else {
+    const target = latest.profiles.find(p => p.id === get("profile")) || globalThis.AF_activeProfile(latest);
+    if (s.kind === "profile") target.data[s.key] = value;
+    else target.custom.push({ label: get("label") || s.label, keywords: get("keywords") || s.keywords, value });
+  }
+  latest.suggestions = latest.suggestions.filter(x => x.id !== s.id);
+  await write(latest);
+  renderAll();
+  flashSaved(s.kind === "snippet" ? "Réponse ajoutée ✓" : "Ajouté au profil ✓");
+}
+
+async function dropSuggestion(s, forever) {
+  const latest = await globalThis.AF_loadState();
+  latest.suggestions = latest.suggestions.filter(x => x.id !== s.id);
+  if (forever) latest.ignoredLabels.push(normLabel(s.label));
+  // Seules les suggestions changent dans la version stockée ; le formulaire en cours
+  // d'édition n'est pas enregistré par cette action (il le sera par « Enregistrer »).
+  await write(latest);
+  renderSuggestions();
+}
+
+// Même normalisation que le script de remplissage (minuscules, sans accents ni ponctuation).
+function normLabel(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// ---------- Rendu complet ----------
 function renderAll() {
   if (!state.profiles.some(p => p.id === editingId)) editingId = state.activeProfileId;
   renderProfileSelect();
   profileToForm();
   snippetsToForm();
   settingsToForm();
-  dirty = false;
+  renderSuggestions();
+  setDirty(false);
   $("stale").hidden = true;
 }
 
@@ -174,8 +336,8 @@ async function write(next) {
 }
 
 // Lit le formulaire et l'enregistre en le fusionnant avec la dernière version stockée :
-// un changement de profil actif fait dans le popup, ou une réponse ajoutée dans un autre
-// onglet, ne sont pas écrasés.
+// un changement de profil actif fait dans le popup, une réponse ajoutée dans un autre
+// onglet ou une suggestion apprise entre-temps ne sont pas écrasés.
 async function save() {
   formToProfile();
   formToSnippets();
@@ -190,16 +352,26 @@ async function save() {
     profiles,
     activeProfileId: latest.activeProfileId,
     snippets: [...state.snippets, ...addedElsewhere],
+    suggestions: latest.suggestions,
+    ignoredLabels: latest.ignoredLabels,
     settings: state.settings
   });
   knownSnippetIds = new Set(state.snippets.map(s => s.id));
-  dirty = false;
+  setDirty(false);
+  renderCounts();
 }
+
+function setDirty(value) {
+  dirty = value;
+  document.querySelector(".savebar").classList.toggle("dirty", value);
+  $("dirty-state").textContent = value ? "Modifications non enregistrées" : "Tout est enregistré";
+}
+const markDirty = () => setDirty(true);
 
 function flashSaved(text = "Enregistré ✓") {
   $("saved").textContent = text;
   $("saved").hidden = false;
-  setTimeout(() => { $("saved").hidden = true; }, 2000);
+  setTimeout(() => { $("saved").hidden = true; }, 2200);
 }
 
 // ---------- Profils ----------
@@ -210,6 +382,7 @@ $("profile-select").addEventListener("change", async (e) => {
   await write({ ...state, activeProfileId: editingId });
   renderProfileSelect();
   profileToForm();
+  renderSuggestions();
 });
 
 async function addProfile(base) {
@@ -226,6 +399,7 @@ async function addProfile(base) {
   await write({ ...state, profiles: [...state.profiles, profile], activeProfileId: profile.id });
   renderProfileSelect();
   profileToForm();
+  renderSuggestions();
 }
 
 $("profile-new").addEventListener("click", () => addProfile(null));
@@ -239,6 +413,7 @@ $("profile-rename").addEventListener("click", async () => {
   activeProfile().name = name.trim();
   await write(state);
   renderProfileSelect();
+  renderSuggestions();
 });
 
 $("profile-delete").addEventListener("click", async () => {
@@ -261,17 +436,29 @@ $("profile-form").addEventListener("submit", async (e) => {
   flashSaved();
 });
 
-$("add-custom").addEventListener("click", () => addCustomRow());
+$("add-custom").addEventListener("click", () => {
+  addCustomRow();
+  const rows = document.querySelectorAll("#custom-table tbody tr");
+  rows[rows.length - 1].querySelector("input").focus();
+});
 $("add-snippet").addEventListener("click", () => {
   addSnippetRow();
   const last = $("snippets").lastElementChild;
   if (last) last.querySelector("input").focus();
 });
 
+// Ctrl+S / Cmd+S : enregistrer.
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    $("profile-form").requestSubmit();
+  }
+});
+
 // ---------- Export / import ----------
 $("export").addEventListener("click", async () => {
   await save();
-  const blob = new Blob([JSON.stringify({ format: "autoremplir", version: 2, ...state }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ format: "autoremplir", version: 3, ...state }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "autoremplir-sauvegarde.json";
@@ -307,19 +494,34 @@ $("import").addEventListener("change", async (e) => {
   }
 });
 
-// ---------- Modifications faites ailleurs (popup, autre onglet) ----------
-$("profile-form").addEventListener("input", () => { dirty = true; });
+// ---------- Modifications non enregistrées ----------
+// Les réglages sont rattachés au formulaire par l'attribut form="" : leurs événements
+// ne remontent pas jusqu'au <form>, d'où l'écoute directe.
+$("profile-form").addEventListener("input", markDirty);
+["set-learn", "set-highlight", "set-overwrite"].forEach(id => $(id).addEventListener("change", markDirty));
 
+window.addEventListener("beforeunload", (e) => {
+  if (dirty) { e.preventDefault(); e.returnValue = ""; }
+});
+
+// ---------- Modifications faites ailleurs (popup, autre onglet, page web) ----------
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== "local" || writing) return;
   const latest = await globalThis.AF_loadState();
+  const keys = Object.keys(changes);
+  // Une suggestion apprise ou un changement de profil actif : on met à jour sans toucher au formulaire.
+  if (keys.every(k => ["suggestions", "ignoredLabels", "activeProfileId"].includes(k))) {
+    state.suggestions = latest.suggestions;
+    state.ignoredLabels = latest.ignoredLabels;
+    state.activeProfileId = latest.activeProfileId;
+    renderSuggestions();
+    return;
+  }
   if (!dirty) {                              // rien à perdre : on affiche la nouvelle version
     state = latest;
     renderAll();
     return;
   }
-  // Seul le profil actif a changé (popup) : rien à recharger, save() le conservera.
-  if (Object.keys(changes).every(k => k === "activeProfileId")) return;
   $("stale").hidden = false;
 });
 
@@ -328,10 +530,28 @@ $("reload").addEventListener("click", async () => {
   renderAll();
 });
 
+// ---------- Navigation : section visible surlignée ----------
+function watchSections() {
+  const links = Array.from(document.querySelectorAll(".side nav a"));
+  const byId = new Map(links.map(a => [a.getAttribute("href").slice(1), a]));
+  const observer = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      links.forEach(a => a.classList.remove("active"));
+      const a = byId.get(e.target.id);
+      if (a) a.classList.add("active");
+    }
+  }, { rootMargin: "-20% 0px -70% 0px" });
+  byId.forEach((a, id) => { const s = document.getElementById(id); if (s) observer.observe(s); });
+}
+
 // ---------- Démarrage ----------
 (async () => {
+  $("version").textContent = "v" + chrome.runtime.getManifest().version;
   buildProfileFields();
   state = await globalThis.AF_loadState({ migrate: true });
   editingId = state.activeProfileId;
   renderAll();
+  watchSections();
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 })();
