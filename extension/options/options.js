@@ -1,7 +1,11 @@
 const FIELDS = globalThis.AF_PROFILE_FIELDS;
 const $ = (id) => document.getElementById(id);
 
-let state = null;   // état complet en mémoire, écrit par save()
+let state = null;          // état en mémoire
+let editingId = null;      // profil affiché dans le formulaire
+let knownSnippetIds = new Set();   // réponses affichées ici (pour fusionner avec un autre onglet)
+let dirty = false;         // modifications non enregistrées
+let writing = false;       // écriture en cours par cette page (ignorée par onChanged)
 
 // ---------- Construction des éléments ----------
 function buildProfileFields() {
@@ -83,7 +87,7 @@ function addSnippetRow(item = {}) {
 }
 
 // ---------- État <-> formulaire ----------
-const activeProfile = () => globalThis.AF_activeProfile(state);
+const activeProfile = () => state.profiles.find(p => p.id === editingId) || globalThis.AF_activeProfile(state);
 
 function renderProfileSelect() {
   const select = $("profile-select");
@@ -94,7 +98,7 @@ function renderProfileSelect() {
     opt.textContent = p.name;
     select.append(opt);
   }
-  select.value = state.activeProfileId;
+  select.value = activeProfile().id;
   $("profile-delete").disabled = state.profiles.length < 2;
   $("profile-name-title").textContent = `« ${activeProfile().name} »`;
 }
@@ -127,6 +131,7 @@ function formToProfile() {
 function snippetsToForm() {
   $("snippets").innerHTML = "";
   state.snippets.forEach(addSnippetRow);
+  knownSnippetIds = new Set(state.snippets.map(s => s.id));
 }
 
 function formToSnippets() {
@@ -149,18 +154,46 @@ function formToSettings() {
 }
 
 function renderAll() {
+  if (!state.profiles.some(p => p.id === editingId)) editingId = state.activeProfileId;
   renderProfileSelect();
   profileToForm();
   snippetsToForm();
   settingsToForm();
+  dirty = false;
+  $("stale").hidden = true;
 }
 
-// Lit tout le formulaire dans l'état puis l'enregistre.
+// Écrit l'état en ignorant l'événement onChanged que cette écriture déclenche.
+async function write(next) {
+  writing = true;
+  try {
+    state = await globalThis.AF_saveState(next);
+  } finally {
+    setTimeout(() => { writing = false; }, 100);
+  }
+}
+
+// Lit le formulaire et l'enregistre en le fusionnant avec la dernière version stockée :
+// un changement de profil actif fait dans le popup, ou une réponse ajoutée dans un autre
+// onglet, ne sont pas écrasés.
 async function save() {
   formToProfile();
   formToSnippets();
   formToSettings();
-  state = await globalThis.AF_saveState(state);
+  const latest = await globalThis.AF_loadState();
+  const edited = activeProfile();
+  const profiles = latest.profiles.some(p => p.id === edited.id)
+    ? latest.profiles.map(p => (p.id === edited.id ? edited : p))
+    : [...latest.profiles, edited];
+  const addedElsewhere = latest.snippets.filter(s => !knownSnippetIds.has(s.id) && !state.snippets.some(x => x.id === s.id));
+  await write({
+    profiles,
+    activeProfileId: latest.activeProfileId,
+    snippets: [...state.snippets, ...addedElsewhere],
+    settings: state.settings
+  });
+  knownSnippetIds = new Set(state.snippets.map(s => s.id));
+  dirty = false;
 }
 
 function flashSaved(text = "Enregistré ✓") {
@@ -170,10 +203,11 @@ function flashSaved(text = "Enregistré ✓") {
 }
 
 // ---------- Profils ----------
+// Choisir un profil ici l'affiche et en fait aussi le profil actif.
 $("profile-select").addEventListener("change", async (e) => {
   await save();                              // garde les modifications du profil quitté
-  state.activeProfileId = e.target.value;
-  state = await globalThis.AF_saveState(state);
+  editingId = e.target.value;
+  await write({ ...state, activeProfileId: editingId });
   renderProfileSelect();
   profileToForm();
 });
@@ -188,9 +222,8 @@ async function addProfile(base) {
     data: base ? { ...base.data } : {},
     custom: base ? base.custom.map(c => ({ ...c })) : []
   };
-  state.profiles.push(profile);
-  state.activeProfileId = profile.id;
-  state = await globalThis.AF_saveState(state);
+  editingId = profile.id;
+  await write({ ...state, profiles: [...state.profiles, profile], activeProfileId: profile.id });
   renderProfileSelect();
   profileToForm();
 }
@@ -204,7 +237,7 @@ $("profile-rename").addEventListener("click", async () => {
   if (name === null || !name.trim()) return;
   await save();
   activeProfile().name = name.trim();
-  state = await globalThis.AF_saveState(state);
+  await write(state);
   renderProfileSelect();
 });
 
@@ -212,9 +245,11 @@ $("profile-delete").addEventListener("click", async () => {
   if (state.profiles.length < 2) return;
   const p = activeProfile();
   if (!confirm(`Supprimer définitivement le profil « ${p.name} » ? Cette action ne peut pas être annulée (pensez à exporter avant).`)) return;
-  state.profiles = state.profiles.filter(x => x.id !== p.id);
-  state.activeProfileId = state.profiles[0].id;
-  state = await globalThis.AF_saveState(state);
+  await save();                              // garde les réponses et réglages modifiés
+  const profiles = state.profiles.filter(x => x.id !== p.id);
+  const activeProfileId = state.activeProfileId === p.id ? profiles[0].id : state.activeProfileId;
+  editingId = activeProfileId;
+  await write({ ...state, profiles, activeProfileId });
   renderAll();
 });
 
@@ -249,10 +284,19 @@ $("import").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    // Accepte le nouveau format et celui de la v0.1 ({ profile, custom, settings }).
-    if (!data || typeof data !== "object" || !(data.profiles || data.profile)) throw new Error("format");
-    if (!confirm("Remplacer tous vos profils et réponses par le contenu de ce fichier ?")) return;
-    state = await globalThis.AF_saveState(globalThis.AF_normalizeState(data));
+    // Accepte le nouveau format et celui de la v0.1 ({ profile, custom, settings }),
+    // mais refuse un fichier qui viderait tout (aucun profil avec des informations).
+    const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+    const looksNew = isObj(data) && (data.format === "autoremplir" || Array.isArray(data.profiles));
+    const looksOld = isObj(data) && isObj(data.profile);
+    if (!looksNew && !looksOld) throw new Error("format");
+    const incoming = globalThis.AF_normalizeState(data);
+    const nonEmpty = incoming.profiles.some(p => Object.keys(p.data).length || p.custom.length) || incoming.snippets.length;
+    if (!nonEmpty) throw new Error("vide");
+    const summary = `${incoming.profiles.length} profil(s) (${incoming.profiles.map(p => p.name).join(", ")}) et ${incoming.snippets.length} réponse(s)`;
+    if (!confirm(`Ce fichier contient ${summary}.\n\nRemplacer TOUS vos profils et réponses actuels par ce contenu ?`)) return;
+    editingId = incoming.activeProfileId;
+    await write(incoming);
     await chrome.storage.local.remove(["profile", "custom"]);
     renderAll();
     $("import-msg").textContent = `Importé ✓ : ${state.profiles.length} profil(s), ${state.snippets.length} réponse(s).`;
@@ -263,9 +307,31 @@ $("import").addEventListener("change", async (e) => {
   }
 });
 
+// ---------- Modifications faites ailleurs (popup, autre onglet) ----------
+$("profile-form").addEventListener("input", () => { dirty = true; });
+
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== "local" || writing) return;
+  const latest = await globalThis.AF_loadState();
+  if (!dirty) {                              // rien à perdre : on affiche la nouvelle version
+    state = latest;
+    renderAll();
+    return;
+  }
+  // Seul le profil actif a changé (popup) : rien à recharger, save() le conservera.
+  if (Object.keys(changes).every(k => k === "activeProfileId")) return;
+  $("stale").hidden = false;
+});
+
+$("reload").addEventListener("click", async () => {
+  state = await globalThis.AF_loadState();
+  renderAll();
+});
+
 // ---------- Démarrage ----------
 (async () => {
   buildProfileFields();
   state = await globalThis.AF_loadState({ migrate: true });
+  editingId = state.activeProfileId;
   renderAll();
 })();
