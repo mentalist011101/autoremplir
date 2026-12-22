@@ -39,7 +39,22 @@ globalThis.AF_THIRD_PARTY = [
   "encadrant", "encadrante", "superviseur", "responsable", "temoin", "parrain", "marraine",
   "recommandation", "father", "mother", "guardian", "emergency", "referee", "referees", "spouse",
   "supervisor", "sponsor", "recommender", "child", "children", "next of kin", "kin",
-  "reference person", "husband", "wife"
+  "reference person", "husband", "wife",
+  "personne a contacter", "personne a prevenir", "personne de reference", "contact person",
+  "reference", "references", "directeur", "directrice", "mentor", "advisor", "adviser",
+  "manager", "frere", "soeur", "oncle", "tante", "sibling", "brother", "sister", "friend",
+  "ami", "amie", "team leader", "chef", "proche", "relative", "beneficiaire", "beneficiary"
+];
+
+// Questions ouvertes (réponse rédigée) : jamais remplies avec une valeur du profil.
+// Pour ces textes, utilisez les réponses réutilisables (clic droit).
+globalThis.AF_OPEN_QUESTION = [
+  "pourquoi", "why", "decrivez", "decrire", "describe", "parlez nous", "parlez moi", "tell us", "tell me",
+  "expliquez", "explain", "presentez vous", "motivation", "motivations", "comment avez vous",
+  "how did you", "how would you", "how do you", "what motivates", "qu est ce qui", "en quoi",
+  "justifiez", "justify", "avez vous deja", "have you ever", "possedez vous", "do you have",
+  "do you own", "aimeriez", "would you like", "souhaitez vous", "attentes", "expectations",
+  "commentaire", "commentaires", "comments", "remarques", "observations"
 ];
 
 // Règles testées dans l'ordre : la première qui correspond l'emporte.
@@ -48,32 +63,41 @@ globalThis.AF_THIRD_PARTY = [
 //   exclude : aucun de ces mots-clés ne doit être présent
 globalThis.AF_RULES = [
   { key: "email", any: ["e mail", "email", "courriel", "adresse electronique", "mail", "gmail"] },
-  { key: "phone", any: ["telephone", "tel", "phone", "mobile", "portable", "whatsapp", "cellulaire", "numero de contact", "contact telephonique", "phone number", "contact number", "phone no", "mobile no", "tel no", "cell"] },
-  { key: "gender", any: ["sexe", "genre", "gender", "sex"] },
-  { key: "maritalStatus", any: ["situation matrimoniale", "statut matrimonial", "situation familiale", "marital status", "civil status", "relationship status"] },
-  { key: "languages", any: ["langues", "langue", "langues parlees", "languages", "language", "languages spoken", "spoken languages"] },
+  { key: "phone", any: ["telephone", "tel", "phone", "mobile", "portable", "whatsapp", "cellulaire", "numero de contact", "contact telephonique", "phone number", "contact number", "phone no", "mobile no", "tel no", "cell"],
+    exclude: ["tel que", "tel qu", "tels que", "tels qu", "telle que", "telles que", "tel s que", "tel s qu", "tel le que", "tel le s que", "telle s que", "ordinateur", "laptop", "computer", "app", "apps", "application", "applications", "developpement", "development", "developer", "experience"] },
+  { key: "gender", any: ["sexe", "genre", "gender", "sex"], exclude: ["musical", "musique", "music", "film", "films", "livre", "livres", "book", "books", "litteraire", "jeu", "game"] },
+  { key: "maritalStatus", any: ["situation matrimoniale", "statut matrimonial", "situation familiale", "situation de famille", "statut marital", "etat matrimonial", "marital status", "civil status", "relationship status"] },
+  { key: "languages", any: ["langues", "langue", "langues parlees", "languages", "language", "languages spoken", "spoken languages"],
+    exclude: ["maternelle", "mother tongue", "native", "natale", "apprendre", "learn", "learning", "programmation", "programming", "enseignement", "instruction"] },
   { key: "birthDatePlace", all: [["date"], ["lieu", "place"], ["naissance", "birth"]] },
   { key: "birthDate", any: ["date de naissance", "ne le", "nee le", "ne e le", "birth date", "date of birth", "birthday", "dob", "birthdate"] },
-  { key: "birthPlace", any: ["lieu de naissance", "place of birth", "birthplace", "ne a", "nee a", "ne e a"] },
-  { key: "age", any: ["age", "quel age", "how old", "your age"] },
+  { key: "birthPlace", any: ["lieu de naissance", "place of birth", "birthplace", "ne a", "nee a", "ne e a", "ville de naissance", "city of birth", "birth city", "town of birth"] },
+  // Infos absentes du profil : ne rien remplir plutôt que de mettre une valeur voisine.
+  { key: "skip", any: ["pays de naissance", "country of birth", "birth country", "region de naissance", "departement de naissance", "region d origine", "departement d origine", "arrondissement", "annee de naissance", "year of birth", "birth year"] },
+  { key: "age", any: ["age", "quel age", "how old", "your age", "tranche d age", "age group", "age range"],
+    exclude: ["entreprise", "company", "societe", "organisation", "organization", "structure", "vehicule", "vehicle", "batiment", "building"] },
   { key: "nationality", any: ["nationalite", "nationality", "citizenship"] },
   { key: "postalCode", any: ["code postal", "postal code", "zip", "zip code", "postcode", "boite postale", "bp"] },
   { key: "city", any: ["ville", "city", "localite", "town"] },
   { key: "country", any: ["pays", "country"] },
-  { key: "address", any: ["adresse", "address", "domicile", "lieu de residence", "residence", "quartier", "street", "rue", "where do you live", "where you live"], exclude: ["ip", "web", "url", "site", "internet"] },
+  { key: "address", any: ["adresse", "address", "domicile", "lieu de residence", "residence", "quartier", "street", "rue", "where do you live", "where you live", "lieu d habitation", "habitation"],
+    exclude: ["ip", "web", "url", "site", "internet", "entreprise", "employeur", "company", "employer", "societe", "etablissement", "institution", "ecole", "school", "universite", "university", "bureau", "office", "structure"] },
   { key: "linkedin", any: ["linkedin"] },
   { key: "github", any: ["github"] },
   { key: "website", any: ["site web", "site internet", "portfolio", "website", "personal website", "page web"] },
-  { key: "organization", any: ["etablissement", "universite", "ecole", "institution", "institut", "faculte", "organisation", "organization", "organisme", "entreprise", "employeur", "societe", "structure", "company", "employer", "university", "school", "college", "affiliation", "workplace", "place of work"] },
-  { key: "profession", any: ["profession", "metier", "occupation", "fonction", "poste", "job title", "job", "statut professionnel", "activite professionnelle", "emploi", "position", "current position", "role", "current role", "designation"] },
-  { key: "educationLevel", any: ["niveau d etude", "niveau d etudes", "niveau academique", "niveau scolaire", "dernier diplome", "diplome", "education level", "level of education", "educational level", "level of study", "highest degree", "degree", "qualification", "highest qualification", "academic level", "education"] },
+  { key: "organization", any: ["etablissement", "universite", "ecole", "institution", "institut", "faculte", "organisation", "organization", "organisme", "entreprise", "employeur", "societe", "structure", "company", "employer", "university", "school", "college", "affiliation", "workplace", "place of work"],
+    exclude: ["souhaite", "souhaitee", "souhaites", "vise", "visee", "applied", "applying", "desired", "wished", "accueil", "cible", "target", "taille", "size", "secteur", "sector", "nombre", "number", "type", "annee", "annees", "year", "years", "age", "anciennete", "creation", "founded", "chiffre", "adresse", "address", "localisation", "location", "telephone", "phone", "email", "e mail", "site", "website"] },
+  { key: "profession", any: ["profession", "metier", "occupation", "fonction", "poste", "job title", "job", "statut professionnel", "activite professionnelle", "emploi", "position", "current position", "role", "current role", "designation"],
+    exclude: ["souhaite", "souhaitee", "souhaites", "vise", "visee", "applied", "applying", "desired", "wished", "accueil", "cible", "target", "taille", "size", "secteur", "sector", "nombre", "number", "type", "annee", "annees", "year", "years", "age", "anciennete", "creation", "founded", "chiffre", "adresse", "address", "localisation", "location", "telephone", "phone", "email", "e mail", "site", "website"] },
+  { key: "educationLevel", any: ["niveau d etude", "niveau d etudes", "niveau academique", "niveau scolaire", "dernier diplome", "diplome", "education level", "level of education", "educational level", "level of study", "highest degree", "degree", "qualification", "highest qualification", "academic level", "education"],
+    exclude: ["annee", "date", "obtention", "mention", "numero", "number", "year", "when", "quand", "etablissement", "institution", "ecole", "school", "universite", "university", "lieu", "place", "pays", "country"] },
   { key: "fieldOfStudy", any: ["filiere", "specialite", "domaine d etude", "domaine d etudes", "domaine de formation", "field of study", "major", "discipline", "parcours", "course of study", "area of study", "programme of study", "program of study", "specialization", "specialisation"] },
   // Noms : l'ordre compte. "Nom et prénom" -> nom complet ; "Prénom" -> prénom ; "Nom" -> nom.
-  { key: "fullName", any: ["nom complet", "full name", "fullname", "full names", "name in full", "names in full", "nom et prenom", "noms et prenoms", "prenom et nom", "prenoms et nom"] },
-  { key: "fullName", all: [["prenom", "prenoms", "first name", "firstname", "given name", "given names", "other names"], ["nom", "noms", "last name", "lastname", "surname", "family name"]] },
-  { key: "firstName", any: ["prenom", "prenoms", "first name", "first names", "firstname", "given name", "given names", "forename", "other names"] },
-  { key: "lastName", any: ["nom de famille", "last name", "lastname", "surname", "family name", "nom", "noms"], exclude: ["utilisateur", "pseudo", "username", "user"] },
-  { key: "fullName", any: ["name", "your name", "names", "identite"], exclude: ["user", "username", "utilisateur", "pseudo"] }
+  { key: "fullName", any: ["nom complet", "full name", "fullname", "full names", "name in full", "names in full", "nom et prenom", "noms et prenoms", "prenom et nom", "prenoms et nom", "nom prenom", "noms prenoms", "name surname", "name and surname", "names and surname", "first and last name", "first and last names"], exclude: ["equipe", "team", "projet", "project", "banque", "bank", "middle", "maiden", "jeune fille", "numero", "number", "piece", "carte", "card", "entreprise", "company", "societe", "association", "club", "produit", "product", "fichier", "file", "evenement", "event", "rechercher", "search", "ecole", "school", "universite", "university", "etablissement", "institution", "organisation", "organization", "structure", "domaine", "domain", "site", "page", "groupe", "group", "compte", "account", "utilisateur", "user", "username", "pseudo", "login", "village", "ville", "city", "rue", "street", "marque", "brand", "application", "app", "logiciel", "software", "dossier", "document", "diplome", "degree", "formation", "course", "cours", "programme", "program"] },
+  { key: "fullName", all: [["prenom", "prenoms", "first name", "firstname", "given name", "given names", "other names"], ["nom", "noms", "last name", "lastname", "surname", "family name"]], exclude: ["equipe", "team", "projet", "project", "banque", "bank", "middle", "maiden", "jeune fille", "numero", "number", "piece", "carte", "card", "entreprise", "company", "societe", "association", "club", "produit", "product", "fichier", "file", "evenement", "event", "rechercher", "search", "ecole", "school", "universite", "university", "etablissement", "institution", "organisation", "organization", "structure", "domaine", "domain", "site", "page", "groupe", "group", "compte", "account", "utilisateur", "user", "username", "pseudo", "login", "village", "ville", "city", "rue", "street", "marque", "brand", "application", "app", "logiciel", "software", "dossier", "document", "diplome", "degree", "formation", "course", "cours", "programme", "program"] },
+  { key: "firstName", any: ["prenom", "prenoms", "first name", "first names", "firstname", "given name", "given names", "forename", "other names"], exclude: ["equipe", "team", "projet", "project", "banque", "bank", "middle", "maiden", "jeune fille", "numero", "number", "piece", "carte", "card", "entreprise", "company", "societe", "association", "club", "produit", "product", "fichier", "file", "evenement", "event", "rechercher", "search", "ecole", "school", "universite", "university", "etablissement", "institution", "organisation", "organization", "structure", "domaine", "domain", "site", "page", "groupe", "group", "compte", "account", "utilisateur", "user", "username", "pseudo", "login", "village", "ville", "city", "rue", "street", "marque", "brand", "application", "app", "logiciel", "software", "dossier", "document", "diplome", "degree", "formation", "course", "cours", "programme", "program"] },
+  { key: "lastName", any: ["nom de famille", "last name", "lastname", "surname", "family name", "nom", "noms"], exclude: ["equipe", "team", "projet", "project", "banque", "bank", "middle", "maiden", "jeune fille", "numero", "number", "piece", "carte", "card", "entreprise", "company", "societe", "association", "club", "produit", "product", "fichier", "file", "evenement", "event", "rechercher", "search", "ecole", "school", "universite", "university", "etablissement", "institution", "organisation", "organization", "structure", "domaine", "domain", "site", "page", "groupe", "group", "compte", "account", "utilisateur", "user", "username", "pseudo", "login", "village", "ville", "city", "rue", "street", "marque", "brand", "application", "app", "logiciel", "software", "dossier", "document", "diplome", "degree", "formation", "course", "cours", "programme", "program"] },
+  { key: "fullName", any: ["name", "your name", "names", "identite", "votre identite"], exclude: ["equipe", "team", "projet", "project", "banque", "bank", "middle", "maiden", "jeune fille", "numero", "number", "piece", "carte", "card", "entreprise", "company", "societe", "association", "club", "produit", "product", "fichier", "file", "evenement", "event", "rechercher", "search", "ecole", "school", "universite", "university", "etablissement", "institution", "organisation", "organization", "structure", "domaine", "domain", "site", "page", "groupe", "group", "compte", "account", "utilisateur", "user", "username", "pseudo", "login", "village", "ville", "city", "rue", "street", "marque", "brand", "application", "app", "logiciel", "software", "dossier", "document", "diplome", "degree", "formation", "course", "cours", "programme", "program"] }
 ];
 
 // Champs dont la valeur est une liste (une case cochée par élément).
@@ -97,6 +121,10 @@ globalThis.AF_SYNONYMS = [
   ["cameroun", "cameroon"],
   ["camerounais", "camerounaise", "cameroonian"]
 ];
+
+// Une option qui contient l'un de ces mots (« Non marié(e) ») n'est choisie que si votre
+// valeur le contient aussi.
+globalThis.AF_NEGATIONS = ["non", "not", "never", "pas", "sans", "aucun", "aucune", "no", "jamais"];
 
 // Options à ne jamais choisir automatiquement.
 globalThis.AF_NEVER_PICK = ["autre", "other", "choisir", "choose", "selectionner", "select", "aucun", "none"];
