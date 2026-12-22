@@ -1,0 +1,15 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><body>
+<!-- Insertion d'une réponse réutilisable (menu clic droit). Testé par run.mjs, section « Réponses ». -->
+<label for="vide">Présentez-vous</label><textarea id="vide"></textarea>
+<label for="milieu">Texte existant</label><textarea id="milieu">Début. Fin.</textarea>
+<label for="ligne">Champ court</label><input id="ligne" type="text">
+<label for="mail">E-mail</label><input id="mail" type="email" value="a@b.c">
+<label for="limite">Limité à 10 caractères</label><input id="limite" type="text" maxlength="10">
+<div id="riche" contenteditable="true">Éditeur riche : </div>
+<label for="bloque">Lecture seule</label><input id="bloque" type="text" readonly value="fixe">
+<input id="case" type="checkbox">
+<script>
+  window.__inputEvents = 0;
+  document.getElementById('vide').addEventListener('input', () => window.__inputEvents++);
+</script>
+</body></html>

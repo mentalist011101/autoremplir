@@ -14,6 +14,8 @@ import { fileURLToPath } from 'url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ext = path.join(here, '..', 'extension');
 const fieldsSrc = fs.readFileSync(path.join(ext, 'shared/fields.js'), 'utf8');
+const storageSrc = fs.readFileSync(path.join(ext, 'shared/storage.js'), 'utf8');
+const insertSrc = fs.readFileSync(path.join(ext, 'shared/insert.js'), 'utf8');
 const fillerSrc = fs.readFileSync(path.join(ext, 'content/filler.js'), 'utf8');
 
 const defaultChrome = {
@@ -38,20 +40,44 @@ function age(iso) {
   if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--;
   return String(a);
 }
-const store = { profile, custom: [{ label: 'Matricule', keywords: 'matricule', value: '21P001' }], settings: {} };
+const custom = [{ label: 'Matricule', keywords: 'matricule', value: '21P001' }];
+// Format actuel : plusieurs profils. Le profil « Pro » est actif et sert aux tests.
+const store = {
+  profiles: [
+    { id: 'perso', name: 'Perso', data: { firstName: 'Autre', email: 'autre@exemple.com' }, custom: [] },
+    { id: 'pro', name: 'Pro', data: profile, custom }
+  ],
+  activeProfileId: 'pro',
+  settings: {}
+};
+// Ancien format (v0.1) : doit donner exactement le même résultat.
+const oldStore = { profile, custom, settings: {} };
 const fullName = `${profile.firstName} ${profile.lastName}`;
 
 const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
 let fails = 0, checks = 0;
-for (const file of fs.readdirSync(path.join(here, 'pages')).filter(f => f.endsWith('.html'))) {
+const check = (ok, label) => {
+  checks++; if (!ok) fails++;
+  console.log(`  ${ok ? 'ok  ' : 'ÉCHEC'} ${label}`);
+};
+
+// Ouvre une page, simule chrome.storage avec `s`, lance le remplissage.
+async function fillPage(file, s) {
   const page = await browser.newPage();
   await page.goto('file://' + path.join(here, 'pages', file));
-  await page.evaluate((s) => {
+  await page.evaluate((st) => {
     window.chrome = window.chrome || {};
-    window.chrome.storage = { local: { get: async () => s } };
-  }, store);
+    window.chrome.storage = { local: { get: async (keys) => Object.fromEntries(Object.entries(st).filter(([k]) => !keys || keys.includes(k))) } };
+  }, s);
   await page.evaluate(fieldsSrc);
+  await page.evaluate(storageSrc);
   const res = await page.evaluate(fillerSrc);
+  return { page, res };
+}
+
+const formPages = fs.readdirSync(path.join(here, 'pages')).filter(f => f.endsWith('.html') && f !== 'snippets.html');
+for (const file of formPages) {
+  const { page, res } = await fillPage(file, store);
   const rows = await page.$$eval('[data-expect]', els => els.map(el => ({
     id: el.id || el.getAttribute('aria-labelledby') || el.name,
     expect: el.dataset.expect,
@@ -83,6 +109,68 @@ for (const file of fs.readdirSync(path.join(here, 'pages')).filter(f => f.endsWi
     checks++; if (!ok) fails++;
     console.log(`  ${ok ? 'ok  ' : 'ÉCHEC'} [choix] ${String(r.id).slice(0, 22).padEnd(22)} attendu=${JSON.stringify(r.expect)} obtenu=${JSON.stringify(r.value)}`);
   }
+  // Même page avec l'ancien format de stockage : même nombre de champs remplis.
+  const old = await fillPage(file, oldStore);
+  check(old.res.filled.length === res.filled.length, `[ancien format] ${old.res.filled.length} rempli(s), attendu ${res.filled.length}`);
+  await old.page.close();
+  await page.close();
+}
+
+// ---------- Réponses réutilisables (insertion au curseur) ----------
+console.log('\nsnippets.html : insertion de réponses');
+{
+  const page = await browser.newPage();
+  await page.goto('file://' + path.join(here, 'pages', 'snippets.html'));
+  await page.evaluate(insertSrc);
+  const insert = (selector, text, setup) => page.evaluate((sel, t, setupSrc) => {
+    const el = document.querySelector(sel);
+    el.focus();
+    if (setupSrc) new Function('el', setupSrc)(el);
+    const r = globalThis.AF_insertText(t);
+    return { r, value: el.isContentEditable ? el.textContent : el.value };
+  }, selector, text, setup || '');
+
+  let x = await insert('#vide', 'Je suis étudiant.');
+  check(x.r.ok && x.value === 'Je suis étudiant.', `textarea vide -> ${JSON.stringify(x.value)}`);
+  check(await page.evaluate(() => window.__inputEvents) === 1, 'événement input déclenché');
+  x = await insert('#milieu', 'Milieu. ', 'el.setSelectionRange(7, 7)');
+  check(x.value === 'Début. Milieu. Fin.', `insertion au curseur -> ${JSON.stringify(x.value)}`);
+  x = await insert('#milieu', 'X', 'el.setSelectionRange(0, 6)');
+  check(x.value === 'X Milieu. Fin.', `remplace la sélection -> ${JSON.stringify(x.value)}`);
+  x = await insert('#ligne', 'court');
+  check(x.value === 'court', `input texte -> ${JSON.stringify(x.value)}`);
+  x = await insert('#mail', 'z');
+  check(x.r.ok && x.value === 'a@b.cz', `input email (sans curseur) ajoute à la fin -> ${JSON.stringify(x.value)}`);
+  x = await insert('#limite', 'texte beaucoup trop long');
+  check(x.r.ok && !!x.r.warning, `maxlength dépassé signalé -> ${JSON.stringify(x.r.warning)}`);
+  x = await insert('#riche', 'inséré', 'const r=document.createRange(); r.selectNodeContents(el); r.collapse(false); const s=getSelection(); s.removeAllRanges(); s.addRange(r);');
+  check(x.r.ok && x.value.endsWith('inséré'), `contenteditable -> ${JSON.stringify(x.value)}`);
+  x = await insert('#bloque', 'non');
+  check(!x.r.ok && x.value === 'fixe', `lecture seule refusée -> ${JSON.stringify(x.r.reason)}`);
+  x = await insert('#case', 'non');
+  check(!x.r.ok, `case à cocher refusée -> ${JSON.stringify(x.r.reason)}`);
+  await page.close();
+}
+
+// ---------- Normalisation de l'état (migration, données abîmées) ----------
+console.log('\nstorage.js : lecture de l\'état');
+{
+  const page = await browser.newPage();
+  await page.goto('about:blank');
+  await page.evaluate(storageSrc);
+  const r = await page.evaluate(() => {
+    const N = globalThis.AF_normalizeState;
+    const migrated = N({ profile: { firstName: 'A' }, custom: [{ keywords: 'k', value: 'v' }], settings: { overwrite: true } });
+    const empty = N(undefined);
+    const broken = N({ profiles: [{ id: 'x', name: '' }, { id: 'x', name: 'Doublon' }, null, 'texte'], activeProfileId: 'inconnu', snippets: [{ text: '  ' }, { text: 'Bonjour le monde' }] });
+    return { migrated, empty, broken };
+  });
+  check(r.migrated.profiles.length === 1 && r.migrated.profiles[0].data.firstName === 'A' && r.migrated.profiles[0].custom.length === 1, 'ancien format -> un profil « Principal »');
+  check(r.migrated.settings.overwrite === true && r.migrated.settings.highlight === true, 'réglages conservés et complétés');
+  check(r.empty.profiles.length === 1 && r.empty.activeProfileId === r.empty.profiles[0].id, 'stockage vide -> un profil vide actif');
+  check(r.broken.profiles.length === 2 && r.broken.profiles[0].id !== r.broken.profiles[1].id, 'profils invalides retirés, identifiants dédoublonnés');
+  check(r.broken.activeProfileId === r.broken.profiles[0].id, 'profil actif inconnu -> premier profil');
+  check(r.broken.snippets.length === 1 && r.broken.snippets[0].title === 'Bonjour le monde', 'réponse vide retirée, titre par défaut');
   await page.close();
 }
 await browser.close();
