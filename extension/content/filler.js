@@ -1,4 +1,5 @@
-// Injecté à la demande dans l'onglet actif (clic sur « Remplir » ou raccourci).
+// Injecté à la demande dans l'onglet actif (clic sur « Remplir », raccourci ou clic droit),
+// dans la page et dans ses cadres (iframes) accessibles.
 // Ne soumet jamais le formulaire : il remplit, surligne et vous laisse vérifier.
 // La valeur de la dernière expression (la promesse) est renvoyée au popup.
 //
@@ -6,10 +7,27 @@
 //   1. champs texte (input, textarea, select natif) ;
 //   2. questions à choix : boutons radio, cases à cocher, listes déroulantes,
 //      en HTML natif et dans Google Forms (rôles ARIA radio / checkbox / listbox).
+//
+// Principe : un champ laissé vide vaut mieux qu'un champ rempli à tort. Dans le doute
+// (question ouverte, autre personne, option ambiguë, piège anti-spam), on ne touche à rien.
 
 (async () => {
+  // Deux remplissages en même temps (raccourci puis popup) se gêneraient : un seul à la fois.
+  if (globalThis.__AF_running) {
+    return { busy: true, filled: [], skippedThirdParty: 0, skippedNotEmpty: 0, unknown: 0, missingValue: 0, noOption: 0, total: 0 };
+  }
+  globalThis.__AF_running = true;
+  try {
+    return await run();
+  } finally {
+    globalThis.__AF_running = false;
+  }
+
+  async function run() {
   const RULES = globalThis.AF_RULES || [];
   const THIRD_PARTY = globalThis.AF_THIRD_PARTY || [];
+  const OPEN_QUESTION = globalThis.AF_OPEN_QUESTION || [];
+  const NEGATIONS = globalThis.AF_NEGATIONS || [];
   const AUTOCOMPLETE = globalThis.AF_AUTOCOMPLETE || {};
   const SYNONYMS = globalThis.AF_SYNONYMS || [];
   const NEVER_PICK = globalThis.AF_NEVER_PICK || [];
@@ -28,7 +46,7 @@
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
   // ---------- Texte ----------
-  const norm = (s) => (s || "")
+  const norm = (s) => String(s || "")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
@@ -37,15 +55,35 @@
   const hasAny = (text, list) => (list || []).some(kw => has(text, kw));
   const splitCamel = (s) => (s || "").replace(/([a-z])([A-Z])/g, "$1 $2");
 
+  // Champ piège anti-spam (« laisser vide ») : ne jamais le remplir.
+  const TRAP_WORDS = ["laisser vide", "laissez vide", "ne pas remplir", "ne rien ecrire", "leave blank", "leave empty",
+    "leave this empty", "leave this blank", "leave this field empty", "leave this field blank", "do not fill", "dont fill", "honeypot"];
+
   // ---------- Valeurs du profil ----------
   const pad = (n) => String(n).padStart(2, "0");
   // "Master 2 | M2 | Bac+5" : la première formulation sert aux champs texte.
   const firstAlt = (v) => String(v || "").split("|")[0].trim();
-  function formatDate(iso, forDateInput) {
+
+  // Format de date demandé dans le libellé : JJ/MM/AAAA (défaut), MM/DD/YYYY, AAAA-MM-JJ...
+  function dateFormatOf(rawLabel) {
+    const t = rawLabel || "";
+    let m = t.match(/\b(?:mm)\s*([\/.\-])\s*(?:dd|jj)\s*[\/.\-]\s*(?:yyyy|aaaa)\b/i);
+    if (m) return { order: "mdy", sep: m[1] };
+    m = t.match(/\b(?:yyyy|aaaa)\s*([\/.\-])\s*(?:mm)\s*[\/.\-]\s*(?:dd|jj)\b/i);
+    if (m) return { order: "ymd", sep: m[1] };
+    m = t.match(/\b(?:dd|jj)\s*([\/.\-])\s*(?:mm)\s*[\/.\-]\s*(?:yyyy|aaaa)\b/i);
+    if (m) return { order: "dmy", sep: m[1] };
+    return { order: "dmy", sep: "/" };
+  }
+  function formatDate(iso, el, rawLabel) {
     if (!iso) return "";
-    if (forDateInput) return iso;               // <input type="date"> attend AAAA-MM-JJ
+    if (el && el.type === "date") return iso;     // <input type="date"> attend AAAA-MM-JJ
     const [y, m, d] = iso.split("-");
-    return y && m && d ? `${pad(d)}/${pad(m)}/${y}` : iso;
+    if (!(y && m && d)) return iso;
+    const f = dateFormatOf(rawLabel);
+    if (f.order === "mdy") return [pad(m), pad(d), y].join(f.sep);
+    if (f.order === "ymd") return [y, pad(m), pad(d)].join(f.sep);
+    return [pad(d), pad(m), y].join(f.sep);
   }
   function ageFrom(iso) {
     if (!iso) return "";
@@ -55,38 +93,60 @@
     if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) age--;
     return age > 0 ? String(age) : "";
   }
+  // Téléphone adapté au champ : chiffres seuls si le champ l'impose (type=number, pattern
+  // numérique), indicatif retiré si le champ est trop court pour lui.
+  const COUNTRY_CODES = ["237", "225", "221", "229", "241", "242", "243", "234", "233", "228", "226", "223", "227", "235", "236", "240", "33", "32", "41", "1", "44", "49"];
+  function fitPhone(el, value) {
+    if (!el || el.tagName !== "INPUT") return value;
+    const pattern = el.getAttribute("pattern") || "";
+    let maxLen = el.maxLength > 0 ? el.maxLength : 0;
+    const pm = pattern.match(/\{(\d+)(?:,(\d+))?\}\$?$/);
+    if (pm) maxLen = Number(pm[2] || pm[1]);
+    const digitsOnly = el.type === "number" || /^\^?(\[0-9\]|\\d)/.test(pattern);
+    let v = value;
+    if (digitsOnly || (maxLen && v.length > maxLen)) v = v.replace(/\D/g, "");
+    if (maxLen && v.length > maxLen) {
+      const cc = COUNTRY_CODES.find(c => v.startsWith(c) && v.length - c.length <= maxLen);
+      v = cc ? v.slice(cc.length) : v.slice(-maxLen);
+    }
+    return v;
+  }
   // Valeur brute (avec ses alternatives « | ») pour une clé.
-  function rawValue(key, el) {
-    const isDateInput = el && el.type === "date";
+  function rawValue(key, el, rawLabel) {
     switch (key) {
       case "fullName":
         return profile.fullName || [firstAlt(profile.firstName), firstAlt(profile.lastName)].filter(Boolean).join(" ");
       case "birthDate":
-        return formatDate(profile.birthDate, isDateInput);
+        return formatDate(profile.birthDate, el, rawLabel);
       case "birthDatePlace": {
-        if (isDateInput) return formatDate(profile.birthDate, true);
-        const d = formatDate(profile.birthDate, false);
+        if (el && el.type === "date") return formatDate(profile.birthDate, el, rawLabel);
+        const d = formatDate(profile.birthDate, el, rawLabel);
         const p = firstAlt(profile.birthPlace);
         return d && p ? `${d} à ${p}` : (d || p || "");
       }
       case "age":
         return ageFrom(profile.birthDate);
+      case "phone":
+        return profile.phone ? fitPhone(el, firstAlt(profile.phone)) : "";
       default:
         return profile[key] || "";
     }
   }
 
   // ---------- Reconnaissance d'une question ----------
+  // Renvoie { key } ; key vaut "thirdParty" (autre personne) ou "skip" (à ne pas remplir).
   function matchRules(text) {
     if (!text) return null;
-    // 1. Champs personnalisés en premier (pas de filtre « tiers » : vous décidez).
+    // 1. Champs personnalisés en premier : vous décidez.
     for (const c of custom) {
-      const kws = (c.keywords || "").split(",").map(s => s.trim()).filter(Boolean);
+      const kws = String(c.keywords ?? "").split(",").map(s => s.trim()).filter(Boolean);
       if (c.value && kws.length && hasAny(text, kws)) return { key: "custom", value: c.value, label: c.label || kws[0] };
     }
-    // 2. Champ concernant une autre personne : on ne touche pas.
+    // 2. Pièges anti-spam et questions ouvertes (réponse rédigée) : on ne touche pas.
+    if (hasAny(text, TRAP_WORDS) || hasAny(text, OPEN_QUESTION)) return { key: "skip" };
+    // 3. Champ concernant une autre personne : on ne touche pas.
     if (hasAny(text, THIRD_PARTY)) return { key: "thirdParty" };
-    // 3. Règles du profil.
+    // 4. Règles du profil.
     for (const rule of RULES) {
       if (rule.exclude && hasAny(text, rule.exclude)) continue;
       const anyOk = rule.any ? hasAny(text, rule.any) : false;
@@ -95,7 +155,7 @@
     }
     return null;
   }
-  const valueOf = (m, el) => (m.key === "custom" ? m.value : rawValue(m.key, el));
+  const valueOf = (m, el, rawLabel) => (m.key === "custom" ? m.value : rawValue(m.key, el, rawLabel));
   const labelOf = (m) => (m.key === "custom" ? m.label : (LABELS[m.key] || m.key));
 
   const textOfIds = (ids) => (ids || "").split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(n => n.textContent).join(" ");
@@ -116,21 +176,46 @@
   }
   // Indice de la meilleure option pour une valeur, ou -1.
   // Égalité > option contenant la valeur > valeur contenant l'option.
+  // Refuse une option niée (« Non marié(e) ») et un ex aequo (« Licence 1 / 2 / 3 » pour « Licence »).
   function bestOption(optionTexts, value) {
     const opts = optionTexts.map(norm);
     for (const cand of candidates(value)) {
-      let best = -1, bestScore = 0;
+      let bestScore = 0, best = [];
       opts.forEach((o, i) => {
         if (!o || NEVER_PICK.includes(o)) return;
+        if (NEGATIONS.some(n => has(o, n) && !has(cand, n))) return;
         const score = o === cand ? 3
           : (cand.length > 1 && has(o, cand)) ? 2
           : (o.length > 1 && has(cand, o)) ? 1 : 0;
-        if (score > bestScore) { best = i; bestScore = score; }
+        if (!score) return;
+        if (score > bestScore) { bestScore = score; best = [i]; }
+        else if (score === bestScore) best.push(i);
       });
-      if (best >= 0) return best;
+      if (best.length === 1) return best[0];
+      if (best.length > 1 && bestScore === 3) return best[0];   // options identiques
+      // ambigu : on essaie la formulation suivante
     }
     return -1;
   }
+  // Tranches d'âge : « 18-25 ans », « Moins de 18 ans », « 35 ans et plus », « 26+ ».
+  function ageOption(optionTexts, age) {
+    const n = Number(age);
+    if (!n) return -1;
+    const hits = [];
+    optionTexts.forEach((raw, i) => {
+      const t = String(raw).toLowerCase();
+      let lo = null, hi = null, m;
+      if ((m = t.match(/(\d{1,3})\s*(?:-|–|—|à|a|to)\s*(\d{1,3})/))) { lo = +m[1]; hi = +m[2]; }
+      else if ((m = t.match(/(?:moins de|under|below|less than|<)\s*(\d{1,3})/))) { lo = 0; hi = +m[1] - 1; }
+      else if ((m = t.match(/(?:plus de|over|above|more than|>)\s*(\d{1,3})/))) { lo = +m[1] + 1; hi = 200; }
+      else if ((m = t.match(/(\d{1,3})\s*(?:\+|ans et plus|et plus|and over|and above|or more|or older)/))) { lo = +m[1]; hi = 200; }
+      else if ((m = t.match(/^\s*(\d{1,3})\s*(?:ans|years?)?\s*$/))) { lo = hi = +m[1]; }
+      if (lo !== null && n >= lo && n <= hi) hits.push(i);
+    });
+    return hits.length === 1 ? hits[0] : -1;
+  }
+  const pickIndex = (key, texts, value) => (key === "age" ? ageOption(texts, value) : bestOption(texts, value));
+
   // Valeurs à cocher : une par élément pour une liste (langues), sinon la valeur entière.
   const itemsFor = (m, value) => (m.key !== "custom" && LIST_KEYS.has(m.key))
     ? String(value).split(",").map(s => s.trim()).filter(Boolean)
@@ -159,13 +244,30 @@
   // ======================================================================
   // 1. Champs texte
   // ======================================================================
-  const TEXT_TYPES = new Set(["", "text", "email", "tel", "url", "search", "date", "number"]);
+  const TEXT_TYPES = new Set(["", "text", "email", "tel", "url", "date", "number"]);   // pas « search »
+  // Champs qu'une réponse courte du profil ne doit jamais remplir s'ils sont un paragraphe.
+  const NOT_IN_TEXTAREA = new Set(["organization", "profession", "fieldOfStudy", "educationLevel", "gender", "maritalStatus", "age", "nationality", "firstName", "lastName"]);
+
   function isVisible(el) {
     if (el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) return false;
+    if (r.width <= 2 || r.height <= 2) return false;
     const cs = getComputedStyle(el);
-    return cs.visibility !== "hidden" && cs.display !== "none";
+    if (cs.visibility === "hidden" || cs.display === "none") return false;
+    return true;
+  }
+  // Champ caché aux humains mais présent pour les robots (pot de miel anti-spam).
+  function looksLikeTrap(el) {
+    if (el.closest('[aria-hidden="true"]')) return true;
+    // (tabindex=-1 seul n'est pas un indice fiable : certains vrais champs l'utilisent.)
+    for (let n = el, depth = 0; n && n.nodeType === 1 && depth < 8; n = n.parentElement, depth++) {
+      if (getComputedStyle(n).opacity === "0") return true;
+    }
+    const r = el.getBoundingClientRect();
+    const left = r.left + window.scrollX, top = r.top + window.scrollY;
+    if (left + r.width < 0 || top + r.height < 0) return true;
+    if (left > document.documentElement.scrollWidth + 50) return true;
+    return false;
   }
   // Le champ texte « Autre : ... » d'une question à choix n'est pas une question en soi.
   function insideChoiceQuestion(el) {
@@ -176,15 +278,17 @@
     return !!(label && label.querySelector('input[type="radio"], input[type="checkbox"]'));
   }
   function isFillable(el) {
-    if (el.tagName === "TEXTAREA") return isVisible(el) && !insideChoiceQuestion(el);
-    if (el.tagName === "SELECT") return isVisible(el);
+    if (el.tagName === "SELECT") return isVisible(el) && !looksLikeTrap(el);
+    if (el.tagName === "TEXTAREA") return isVisible(el) && !looksLikeTrap(el) && !insideChoiceQuestion(el);
     if (el.tagName === "INPUT") {
-      return TEXT_TYPES.has((el.getAttribute("type") || "").toLowerCase()) && isVisible(el) && !insideChoiceQuestion(el);
+      return TEXT_TYPES.has((el.getAttribute("type") || "").toLowerCase())
+        && isVisible(el) && !looksLikeTrap(el) && !insideChoiceQuestion(el);
     }
     return false;
   }
 
   // Texte qui décrit le champ : labels, aria, placeholder, titre de question Google Forms...
+  // raw garde la casse et la ponctuation (pour lire un format de date « MM/DD/YYYY »).
   function describe(el) {
     const parts = [];
     parts.push(el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"));
@@ -200,7 +304,8 @@
       const heading = question.querySelector('[role="heading"]');
       if (heading) parts.push(heading.textContent);
     }
-    let primary = norm(parts.filter(Boolean).join(" "));
+    let raw = parts.filter(Boolean).join(" ");
+    let primary = norm(raw);
 
     // Repli : texte du plus petit conteneur qui ne contient que ce champ.
     if (!primary) {
@@ -208,23 +313,23 @@
       for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
         if (node.querySelectorAll("input, textarea, select").length > 1) break;
         const t = norm(node.textContent).slice(0, 200);
-        if (t) { primary = t; break; }
+        if (t) { primary = t; raw = node.textContent; break; }
       }
     }
     // Attributs techniques : on découpe le camelCase (firstName -> first name).
     // Pas sur les libellés, sinon « WhatsApp » deviendrait « whats app ».
     const secondary = norm([el.getAttribute("name"), el.id].filter(Boolean).map(splitCamel).join(" "));
-    return { primary, secondary };
+    return { primary, secondary, raw };
   }
 
-  function classify(el) {
+  function classify(el, d) {
     const ac = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/).pop();
-    const { primary, secondary } = describe(el);
-    let m = matchRules(primary);
+    let m = matchRules(d.primary);
     if (!m && AUTOCOMPLETE[ac]) m = { key: AUTOCOMPLETE[ac] };
-    if (!m) m = matchRules(secondary);
+    if (!m) m = matchRules(d.secondary);
     if (!m && el.type === "email") m = { key: "email" };
     if (!m && el.type === "tel") m = { key: "phone" };
+    if (m && el.tagName === "TEXTAREA" && NOT_IN_TEXTAREA.has(m.key)) m = { key: "skip" };
     return m;
   }
 
@@ -238,9 +343,9 @@
     el.blur();
     return el.value !== "";   // un input type=number refuse le texte : rien n'est écrit
   }
-  function setSelect(el, value) {
+  function setSelect(el, key, value) {
     const opts = Array.from(el.options);
-    const i = bestOption(opts.map(o => o.textContent || o.value), value);
+    const i = pickIndex(key, opts.map(o => o.textContent || o.value), value);
     if (i < 0) return false;
     el.value = opts[i].value;
     el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -251,16 +356,17 @@
   const textFields = Array.from(document.querySelectorAll("input, textarea, select")).filter(isFillable);
   for (const el of textFields) {
     total++;
-    const m = classify(el);
-    if (!m) { unknown++; continue; }
+    const d = describe(el);
+    const m = classify(el, d);
+    if (!m || m.key === "skip") { unknown++; continue; }
     if (m.key === "thirdParty") { skippedThirdParty++; continue; }
-    const raw = valueOf(m, el);
+    const raw = valueOf(m, el, d.raw);
     if (!raw) { missingValue++; continue; }
     const isSelect = el.tagName === "SELECT";
     if (!isSelect && el.value && !settings.overwrite) { skippedNotEmpty++; continue; }
     if (isSelect && el.selectedIndex > 0 && !settings.overwrite) { skippedNotEmpty++; continue; }
 
-    const ok = isSelect ? setSelect(el, raw) : setNativeValue(el, LIST_KEYS.has(m.key) ? raw : firstAlt(raw));
+    const ok = isSelect ? setSelect(el, m.key, raw) : setNativeValue(el, LIST_KEYS.has(m.key) ? raw : firstAlt(raw));
     if (!ok) { isSelect ? noOption++ : unknown++; continue; }
     highlight(el);
     filled.push(labelOf(m));
@@ -269,7 +375,7 @@
   // ======================================================================
   // 2. Questions à choix
   // ======================================================================
-  // Chaque groupe : { container, kind: "radio" | "checkbox" | "listbox", options: [el], text }
+  // Chaque groupe : { container, kind: "radio" | "checkbox" | "listbox", options: [el], native }
   const optionText = (o) => o.getAttribute("aria-label") || o.getAttribute("data-value")
     || o.getAttribute("data-answer-value") || o.textContent || "";
   const nativeOptionText = (input) => {
@@ -281,15 +387,19 @@
     if (wrap) return wrap.textContent;
     return input.getAttribute("aria-label") || input.value || "";
   };
-  // Texte de la question d'un groupe d'options.
   const CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="radio"], [role="checkbox"], [role="listbox"]';
   // Le nœud ne contient-il que les options de ce groupe (pas d'autre question) ?
+  // Le champ texte « Autre : … » placé dans le libellé d'une option fait partie du groupe.
   const onlyGroup = (node, optionEls) =>
-    Array.from(node.querySelectorAll(CONTROLS)).every(c => optionEls.includes(c) || optionEls.some(o => o.contains(c) || c.contains(o)));
+    Array.from(node.querySelectorAll(CONTROLS)).every(c =>
+      optionEls.includes(c)
+      || optionEls.some(o => o.contains(c) || c.contains(o))
+      || (() => { const l = c.closest("label"); return !!(l && optionEls.some(o => l.contains(o))); })());
+  // Texte de la question d'un groupe d'options.
   function groupText(container, optionEls, optionTexts) {
     const parts = [];
     parts.push(container.getAttribute("aria-label"), textOfIds(container.getAttribute("aria-labelledby")));
-    const item = container.closest('[role="listitem"]');
+    const item = questionItem(container);
     if (item) {
       const h = item.querySelector('[role="heading"]');
       if (h) parts.push(h.textContent);
@@ -311,6 +421,16 @@
     }
     return text;
   }
+  // Question Google Forms qui contient l'élément : le [role=listitem] qui a un titre.
+  // (Dans Google Forms, chaque case à cocher a aussi son propre listitem, sans titre.)
+  function questionItem(el) {
+    let n = el.closest('[role="listitem"]');
+    while (n) {
+      if (n.querySelector('[role="heading"]')) return n;
+      n = n.parentElement && n.parentElement.closest('[role="listitem"]');
+    }
+    return null;
+  }
   // Plus petit ancêtre commun d'une liste d'éléments.
   function commonAncestor(els) {
     let node = els[0].parentElement;
@@ -326,11 +446,11 @@
     const options = Array.from(rg.querySelectorAll('[role="radio"]'));
     if (options.length) { groups.push({ container: rg, kind: "radio", options }); options.forEach(o => seen.add(o)); }
   });
-  // Cases à cocher ARIA : regroupées par question (listitem), sinon par parent commun.
+  // Cases à cocher ARIA : regroupées par question (listitem titré), sinon par groupe ou parent.
   const ariaBoxes = Array.from(document.querySelectorAll('[role="checkbox"]')).filter(o => !seen.has(o));
   const byContainer = new Map();
   for (const box of ariaBoxes) {
-    const c = box.closest('[role="listitem"], [role="group"], fieldset') || box.parentElement;
+    const c = questionItem(box) || box.closest('[role="group"], fieldset, [role="list"]') || box.parentElement;
     if (!byContainer.has(c)) byContainer.set(c, []);
     byContainer.get(c).push(box);
   }
@@ -342,7 +462,8 @@
   });
   document.querySelectorAll('[role="listbox"]').forEach(lb => {
     if (lb.closest("select")) return;
-    const options = Array.from(lb.querySelectorAll('[role="option"]'));
+    // Options d'origine seulement (pas celles d'une fenêtre surgissante déjà ouverte).
+    const options = Array.from(lb.querySelectorAll('[role="option"]')).filter(o => !o.closest('[role="presentation"]'));
     if (options.length) groups.push({ container: lb, kind: "listbox", options });
   });
 
@@ -366,44 +487,63 @@
   const answered = (g) => g.kind === "listbox"
     ? g.options.some(o => o.getAttribute("aria-selected") === "true" && norm(optionText(o)) && !NEVER_PICK.includes(norm(optionText(o))))
     : g.options.some(isChecked);
+  const isShown = (x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 
+  // Attend qu'une condition soit vraie (la page peut mettre à jour l'état en différé).
+  async function waitFor(test, ms = 400) {
+    for (let t = 0; t <= ms; t += 50) {
+      if (test()) return true;
+      await sleep(50);
+    }
+    return test();
+  }
+
+  // Sélectionne une option et vérifie que la page l'a bien prise en compte.
   async function choose(g, index) {
     const o = g.options[index];
     if (g.kind === "listbox") {
-      // Ouvrir la liste, puis cliquer l'option visible portant le même texte.
       const wanted = norm(optionText(o));
+      const selected = () => Array.from(g.container.querySelectorAll('[role="option"]'))
+        .some(x => x.getAttribute("aria-selected") === "true" && norm(optionText(x)) === wanted);
+      if (selected()) return true;
+      // Ouvrir la liste, puis cliquer l'option visible portant le même texte : d'abord près
+      // de la question, sinon n'importe où (fenêtres surgissantes ajoutées à <body>).
       realClick(g.container);
       await sleep(350);
-      const scope = g.container.closest('[role="listitem"]') || document;
-      const visible = Array.from(scope.querySelectorAll('[role="option"]')).filter(x => {
-        const r = x.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && norm(optionText(x)) === wanted;
-      });
-      realClick(visible[visible.length - 1] || o);
-      await sleep(250);
-      return true;
+      const match = (scope) => Array.from(scope.querySelectorAll('[role="option"]'))
+        .filter(x => isShown(x) && norm(optionText(x)) === wanted);
+      const near = match(questionItem(g.container) || g.container);
+      const target = near[near.length - 1] || match(document).pop();
+      if (target) realClick(target);
+      const ok = await waitFor(selected, 500);
+      if (!ok) {   // refermer la liste restée ouverte
+        document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      }
+      return ok;
     }
     if (isChecked(o)) return true;
     if (g.native) o.click(); else realClick(o);
-    await sleep(60);
-    return isChecked(o) || !g.native;   // ARIA : certains formulaires mettent à jour en différé
+    return waitFor(() => isChecked(o), g.native ? 0 : 400);
   }
 
   for (const g of groups) {
-    total++;
     const texts = g.options.map(o => g.native ? nativeOptionText(o) : optionText(o));
+    // Question non affichée (display:none) ou masquée aux lecteurs d'écran : ignorée.
+    // (Pas de test de taille : une case Google Forms peut être un élément vide sans taille.)
+    if (!g.native && (g.container.getClientRects().length === 0 || g.container.closest('[aria-hidden="true"]'))) continue;
+    total++;
     const text = groupText(g.container, g.options, texts);
     const m = matchRules(text);
-    if (!m) { unknown++; continue; }
+    if (!m || m.key === "skip") { unknown++; continue; }
     if (m.key === "thirdParty") { skippedThirdParty++; continue; }
-    const raw = valueOf(m, null);
+    const raw = valueOf(m, null, "");
     if (!raw) { missingValue++; continue; }
     if (answered(g) && !settings.overwrite) { skippedNotEmpty++; continue; }
 
     const items = g.kind === "checkbox" ? itemsFor(m, raw) : [raw];
     let picked = 0;
     for (const item of items) {
-      const i = bestOption(texts, item);
+      const i = pickIndex(m.key, texts, item);
       if (i < 0) continue;
       if (await choose(g, i)) { picked++; highlight(g.native ? (g.options[i].closest("label") || g.options[i]) : g.options[i]); }
     }
@@ -412,30 +552,35 @@
   }
 
   // ---------- Bandeau de confirmation ----------
-  try {
-    document.getElementById("autoremplir-toast")?.remove();   // un seul bandeau à la fois
-    const host = document.createElement("div");
-    host.id = "autoremplir-toast";
-    host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;";
-    const shadow = host.attachShadow({ mode: "open" });
-    const extra = [];
-    if (skippedThirdParty) extra.push(`${skippedThirdParty} concernant un tiers (parent, tuteur…) laissé(s) vide(s)`);
-    if (skippedNotEmpty) extra.push(`${skippedNotEmpty} déjà rempli(s), non modifié(s)`);
-    if (noOption) extra.push(`${noOption} question(s) à choix sans option correspondant à votre profil`);
-    const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    const profileTag = state.profiles.length > 1 ? ` (profil ${esc(active.name)})` : "";
-    shadow.innerHTML = `
-      <style>
-        .t{font:14px/1.4 system-ui,sans-serif;background:#111827;color:#f9fafb;padding:12px 14px;
-           border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:320px}
-        .t b{color:#86efac} .s{color:#d1d5db;font-size:12px;margin-top:4px}
-      </style>
-      <div class="t"><b>AutoRemplir</b>${profileTag} : ${filled.length} champ(s) rempli(s).
-        <div class="s">${extra.join("<br>")}${extra.length ? "<br>" : ""}Vérifiez avant d'envoyer.</div>
-      </div>`;
-    document.documentElement.appendChild(host);
-    setTimeout(() => host.remove(), 5000);
-  } catch (_) { /* page qui refuse l'ajout d'éléments : le popup affiche le résumé */ }
+  // Dans un cadre (iframe) sans formulaire, pas de bandeau : celui de la page suffit.
+  const isTop = window.top === window;
+  if (isTop || total > 0) {
+    try {
+      document.getElementById("autoremplir-toast")?.remove();   // un seul bandeau à la fois
+      const host = document.createElement("div");
+      host.id = "autoremplir-toast";
+      host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;";
+      const shadow = host.attachShadow({ mode: "open" });
+      const extra = [];
+      if (skippedThirdParty) extra.push(`${skippedThirdParty} concernant un tiers (parent, tuteur…) laissé(s) vide(s)`);
+      if (skippedNotEmpty) extra.push(`${skippedNotEmpty} déjà rempli(s), non modifié(s)`);
+      if (noOption) extra.push(`${noOption} question(s) à choix sans option correspondant à votre profil`);
+      const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const profileTag = state.profiles.length > 1 ? ` (profil ${esc(active.name)})` : "";
+      shadow.innerHTML = `
+        <style>
+          .t{font:14px/1.4 system-ui,sans-serif;background:#111827;color:#f9fafb;padding:12px 14px;
+             border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:320px}
+          .t b{color:#86efac} .s{color:#d1d5db;font-size:12px;margin-top:4px}
+        </style>
+        <div class="t"><b>AutoRemplir</b>${profileTag} : ${filled.length} champ(s) rempli(s).
+          <div class="s">${extra.join("<br>")}${extra.length ? "<br>" : ""}Vérifiez avant d'envoyer.</div>
+        </div>`;
+      document.documentElement.appendChild(host);
+      setTimeout(() => host.remove(), 5000);
+    } catch (_) { /* page qui refuse l'ajout d'éléments : le popup affiche le résumé */ }
+  }
 
   return { filled, skippedThirdParty, skippedNotEmpty, unknown, missingValue, noOption, total, profileName: active.name };
+  }
 })();
