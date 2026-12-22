@@ -1,5 +1,7 @@
 # AutoRemplir
 
+[![Tests](https://github.com/mentalist011101/autoremplir/actions/workflows/tests.yml/badge.svg)](https://github.com/mentalist011101/autoremplir/actions/workflows/tests.yml)
+
 Extension Chrome (Manifest V3) qui remplit les formulaires avec votre profil : Google Forms, candidatures, inscriptions administratives. Les données restent dans le navigateur (`chrome.storage.local`), rien n'est envoyé à un serveur.
 
 ## Installation (mode développeur)
@@ -7,7 +9,7 @@ Extension Chrome (Manifest V3) qui remplit les formulaires avec votre profil : G
 1. Clonez le dépôt : `git clone https://github.com/mentalist011101/autoremplir`.
 2. Ouvrez `chrome://extensions` et activez le **Mode développeur** (en haut à droite).
 3. Cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier **`extension/`** du dépôt.
-4. La page « Mon profil » s'ouvre : remplissez-la et cliquez sur **Enregistrer**.
+4. La page « Profils et réponses » s'ouvre : remplissez votre profil et cliquez sur **Enregistrer**.
 5. Épinglez l'icône dans la barre d'outils (icône puzzle, puis punaise).
 
 ## Utilisation
@@ -15,6 +17,17 @@ Extension Chrome (Manifest V3) qui remplit les formulaires avec votre profil : G
 - Sur un formulaire, cliquez sur l'icône puis **Remplir cette page**, ou utilisez **Alt+Shift+F**.
 - Les champs remplis sont entourés en vert. **L'extension ne soumet jamais le formulaire** : vérifiez, puis envoyez vous-même.
 - Les champs déjà remplis ne sont pas modifiés (réglable).
+- Clic droit sur une page : **AutoRemplir → Remplir cette page**.
+
+## Profils multiples
+
+Créez plusieurs profils pour plusieurs contextes, par exemple « Étudiant » (e-mail personnel, école, statut étudiant) et « Pro » (e-mail professionnel, entreprise, poste). Boutons Nouveau, Dupliquer, Renommer, Supprimer sur la page des profils ; le profil utilisé pour remplir se choisit dans le popup. Les champs personnalisés sont propres à chaque profil.
+
+Les données de la v0.1 (un seul profil) sont converties automatiquement en un profil « Principal ».
+
+## Réponses réutilisables
+
+Pour les textes longs qui reviennent d'une candidature à l'autre (présentation, motivation, biographie courte ou longue…). Enregistrez-les sur la page des profils, puis dans n'importe quel champ : **clic droit → AutoRemplir → Insérer une réponse → titre de la réponse**. Le texte est inséré à l'endroit du curseur (ou remplace la sélection). L'extension ne les insère jamais d'elle-même. Si le champ a une limite de caractères plus courte que le texte, l'insertion est faite et un avertissement est noté dans la console.
 
 ## Comment les champs sont reconnus
 
@@ -49,22 +62,26 @@ Boutons radio, cases à cocher et listes déroulantes sont pris en charge, en HT
 ## Permissions
 
 - `storage` : enregistrer le profil localement.
-- `activeTab` + `scripting` : injecter le script **uniquement** dans l'onglet où vous cliquez ou utilisez le raccourci. L'extension ne lit aucune autre page.
+- `activeTab` + `scripting` : injecter le script **uniquement** dans l'onglet où vous cliquez, utilisez le raccourci ou le menu du clic droit. L'extension ne lit aucune autre page.
+- `contextMenus` : le menu du clic droit (remplir, insérer une réponse).
 
 ## Structure
 
 ```
 extension/                   dossier à charger dans Chrome
   manifest.json
-  background.js              raccourci clavier
-  shared/fields.js           champs du profil, règles FR/EN, termes « tiers »
+  background.js              raccourci clavier, menu du clic droit
+  shared/fields.js           champs du profil, règles FR/EN, termes « tiers », synonymes
+  shared/storage.js          format du stockage (profils, réponses), migration v0.1
+  shared/insert.js           insertion d'une réponse au curseur
   content/filler.js          reconnaissance et remplissage (injecté à la demande)
   popup/                     bouton « Remplir cette page » et résumé
-  options/                   page « Mon profil », export / import JSON
+  options/                   page « Profils et réponses », export / import JSON
   icons/
 tests/
   pages/                     formulaires d'essai (type Google Forms, classique, anglais, questions à choix)
   run.mjs                    exécute l'extension sur chaque page et vérifie chaque champ
+.github/workflows/tests.yml  lance les tests à chaque push et pull request
 ```
 
 ## Tests
@@ -76,5 +93,7 @@ cd tests
 npm install
 npm test                      # CHROME_PATH=/chemin/vers/chrome si Chrome n'est pas trouvé
 ```
+
+Les tests vérifient aussi l'insertion des réponses (`snippets.html`), la lecture de l'ancien format de stockage et la réparation de données abîmées. Ils sont relancés automatiquement par GitHub Actions à chaque push.
 
 Pour ajouter un cas : copiez un formulaire réel qui pose problème dans `tests/pages/`, ajoutez les `data-expect`, corrigez `shared/fields.js` jusqu'à ce que `npm test` passe.
