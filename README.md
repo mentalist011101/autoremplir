@@ -47,6 +47,16 @@ Principe : **un champ laissé vide vaut mieux qu'un champ rempli à tort.** Dans
 - Les **champs personnalisés** (page Mon profil) passent avant tout le reste : utile pour un matricule, un numéro d'étudiant, une réponse que vous retapez souvent.
 - L'âge est calculé à partir de la date de naissance.
 
+## Apprendre de vos saisies
+
+Après un remplissage, si vous tapez vous-même une valeur dans un champ que l'extension a laissé vide, elle l'enregistre comme **suggestion**, jamais directement dans le profil. Une pastille sur l'icône indique le nombre de suggestions en attente ; vous les validez dans la section « Suggestions » de la page des profils :
+
+- **Nouveau champ** : une question inconnue (« Numéro d'inscription ») devient un champ personnalisé, avec des mots-clés modifiables.
+- **Champ du profil** : une question reconnue mais vide dans votre profil (« Nationalité ») complète le profil choisi.
+- **Réponse réutilisable** : une longue réponse tapée dans une question ouverte peut rejoindre vos réponses.
+
+Pour chacune : **Ajouter**, **Ignorer** ou **Ne plus proposer pour cette question**. Ne sont jamais proposés : mots de passe, numéros de carte bancaire (contrôle de Luhn), numéros d'identité, codes de vérification, champs concernant un tiers, valeurs déjà connues. L'apprentissage se désactive dans les réglages.
+
 ## Questions à choix
 
 Boutons radio, cases à cocher et listes déroulantes sont pris en charge, en HTML natif comme dans Google Forms (rôles ARIA `radio`, `checkbox`, `listbox`). L'extension lit le titre de la question, puis choisit l'option qui correspond à votre profil :
@@ -70,6 +80,10 @@ Boutons radio, cases à cocher et listes déroulantes sont pris en charge, en HT
 - Pages interdites aux extensions : `chrome://`, Chrome Web Store, PDF.
 - La reconnaissance repose sur des mots-clés : un libellé inhabituel peut ne pas être reconnu. Ajoutez alors un champ personnalisé.
 
+## Interface
+
+La charte reprend celle du portfolio de l'auteur : papier, encre et rouille, ombres franches, polices Archivo, Inter, JetBrains Mono et Newsreader. Les polices sont **embarquées** dans l'extension (`extension/fonts/`, licence SIL Open Font License 1.1, fichiers de licence fournis) : aucune requête vers Google Fonts. Le mode sombre suit le réglage du système.
+
 ## Permissions
 
 - `storage` : enregistrer le profil localement.
@@ -84,14 +98,17 @@ extension/                   dossier à charger dans Chrome
   background.js              raccourci clavier, menu du clic droit
   shared/fields.js           champs du profil, règles FR/EN, termes « tiers », synonymes
   shared/storage.js          format du stockage (profils, réponses), migration v0.1
-  shared/insert.js           insertion d'une réponse au curseur
+  shared/insert.js           insertion d'une réponse au curseur, bandeau d'information
+  ui/theme.css               charte commune (couleurs, polices, boutons, champs, mode sombre)
+  fonts/                     polices embarquées et leurs licences
   content/filler.js          reconnaissance et remplissage (injecté à la demande)
   popup/                     bouton « Remplir cette page » et résumé
   options/                   page « Profils et réponses », export / import JSON
   icons/
 tests/
   pages/                     formulaires d'essai : Google Forms, classique, anglais, questions à choix,
-                             77 libellés pièges FR/EN, questions ouvertes, pots de miel, formats…
+                             77 libellés pièges FR/EN, questions ouvertes, pots de miel, formats,
+                             apprentissage des saisies…
   run.mjs                    exécute l'extension sur chaque page et vérifie chaque champ
 .github/workflows/tests.yml  lance les tests à chaque push et pull request
 ```
@@ -106,6 +123,6 @@ npm install
 npm test                      # CHROME_PATH=/chemin/vers/chrome si Chrome n'est pas trouvé
 ```
 
-Les tests vérifient aussi l'insertion des réponses (`snippets.html`), la lecture de l'ancien format de stockage et la réparation de données abîmées. Ils sont relancés automatiquement par GitHub Actions à chaque push.
+Les tests vérifient aussi l'apprentissage (`learning.html` : ils tapent au clavier dans chaque champ, puis contrôlent les suggestions enregistrées), l'insertion des réponses (`snippets.html`), la lecture de l'ancien format de stockage et la réparation de données abîmées. Ils sont relancés automatiquement par GitHub Actions à chaque push.
 
 Pour ajouter un cas : copiez un formulaire réel qui pose problème dans `tests/pages/`, ajoutez les `data-expect`, corrigez `shared/fields.js` jusqu'à ce que `npm test` passe.
