@@ -28,3 +28,16 @@ button, .file-btn { font: 600 14px system-ui, sans-serif; border-radius: 8px; pa
 .actions { display: flex; align-items: center; gap: 12px; }
 .saved { color: #16a34a; font-weight: 600; }
 kbd, code { font: 12px ui-monospace, monospace; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 4px; padding: 1px 5px; }
+.profile-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.profile-bar label { font-weight: 600; }
+.profile-bar select { min-width: 180px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.profile-bar .full { flex-basis: 100%; margin: 4px 0 0; }
+.danger { color: #b91c1c; border-color: #fecaca; }
+button:disabled { opacity: .5; cursor: default; }
+#profile-name-title { color: var(--muted); font-weight: 400; }
+.snippet { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+.snippet-head { display: flex; gap: 6px; margin-bottom: 6px; }
+.snippet-head input { font-weight: 600; }
+textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; resize: vertical; }
+.sticky { position: sticky; bottom: 0; background: #f9fafb; padding: 12px 0; }
+[hidden] { display: none !important; }

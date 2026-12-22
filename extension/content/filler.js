@@ -18,10 +18,12 @@
   LABELS.birthDatePlace = "Date et lieu de naissance";
   LABELS.age = "Âge";
 
-  const stored = await chrome.storage.local.get(["profile", "custom", "settings"]);
-  const profile = stored.profile || {};
-  const custom = stored.custom || [];
-  const settings = Object.assign({ overwrite: false, highlight: true }, stored.settings || {});
+  // Profil actif (shared/storage.js lit aussi l'ancien format v0.1).
+  const state = globalThis.AF_normalizeState(await chrome.storage.local.get(globalThis.AF_KEYS));
+  const active = globalThis.AF_activeProfile(state);
+  const profile = active.data;
+  const custom = active.custom;
+  const settings = state.settings;
 
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -420,18 +422,20 @@
     if (skippedThirdParty) extra.push(`${skippedThirdParty} concernant un tiers (parent, tuteur…) laissé(s) vide(s)`);
     if (skippedNotEmpty) extra.push(`${skippedNotEmpty} déjà rempli(s), non modifié(s)`);
     if (noOption) extra.push(`${noOption} question(s) à choix sans option correspondant à votre profil`);
+    const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const profileTag = state.profiles.length > 1 ? ` (profil ${esc(active.name)})` : "";
     shadow.innerHTML = `
       <style>
         .t{font:14px/1.4 system-ui,sans-serif;background:#111827;color:#f9fafb;padding:12px 14px;
            border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:320px}
         .t b{color:#86efac} .s{color:#d1d5db;font-size:12px;margin-top:4px}
       </style>
-      <div class="t"><b>AutoRemplir</b> : ${filled.length} champ(s) rempli(s).
+      <div class="t"><b>AutoRemplir</b>${profileTag} : ${filled.length} champ(s) rempli(s).
         <div class="s">${extra.join("<br>")}${extra.length ? "<br>" : ""}Vérifiez avant d'envoyer.</div>
       </div>`;
     document.documentElement.appendChild(host);
     setTimeout(() => host.remove(), 5000);
   } catch (_) { /* page qui refuse l'ajout d'éléments : le popup affiche le résumé */ }
 
-  return { filled, skippedThirdParty, skippedNotEmpty, unknown, missingValue, noOption, total };
+  return { filled, skippedThirdParty, skippedNotEmpty, unknown, missingValue, noOption, total, profileName: active.name };
 })();

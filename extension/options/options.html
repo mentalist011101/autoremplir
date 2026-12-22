@@ -2,16 +2,17 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>AutoRemplir – Mon profil</title>
+  <title>AutoRemplir – Profils et réponses</title>
   <link rel="stylesheet" href="options.css">
   <script src="../shared/fields.js"></script>
+  <script src="../shared/storage.js"></script>
 </head>
 <body>
   <main>
     <header>
       <img src="../icons/icon48.png" alt="" width="36" height="36">
       <div>
-        <h1>Mon profil</h1>
+        <h1>Profils et réponses</h1>
         <p class="muted">Ces informations restent dans ce navigateur (stockage local). Elles ne sont envoyées nulle part.</p>
       </div>
     </header>
@@ -19,13 +20,23 @@
     <p class="warning">N'enregistrez ici ni mot de passe, ni numéro de carte bancaire, ni numéro de CNI ou de passeport : l'extension ne les chiffre pas.</p>
 
     <form id="profile-form">
+      <section class="profile-bar">
+        <label for="profile-select">Profil</label>
+        <select id="profile-select"></select>
+        <button type="button" id="profile-new" class="secondary">Nouveau</button>
+        <button type="button" id="profile-duplicate" class="secondary">Dupliquer</button>
+        <button type="button" id="profile-rename" class="secondary">Renommer</button>
+        <button type="button" id="profile-delete" class="secondary danger">Supprimer</button>
+        <p class="muted full">Plusieurs profils pour plusieurs contextes, par exemple « Étudiant » (e-mail personnel, école) et « Pro » (e-mail professionnel, entreprise). Le profil utilisé se choisit dans le popup.</p>
+      </section>
+
       <section>
-        <h2>Informations</h2>
+        <h2>Informations du profil <span id="profile-name-title"></span></h2>
         <div id="profile-fields" class="grid"></div>
       </section>
 
       <section>
-        <h2>Champs personnalisés</h2>
+        <h2>Champs personnalisés du profil</h2>
         <p class="muted">Pour tout ce que le profil ne couvre pas. L'extension remplit le champ si sa question contient l'un des mots-clés (séparés par des virgules). Ces règles passent avant toutes les autres.</p>
         <table id="custom-table">
           <thead><tr><th>Nom</th><th>Mots-clés</th><th>Valeur</th><th></th></tr></thead>
@@ -35,12 +46,19 @@
       </section>
 
       <section>
+        <h2>Réponses réutilisables</h2>
+        <p class="muted">Textes longs que vous retapez souvent : présentation, motivation, biographie… Dans n'importe quel champ, faites un <strong>clic droit → AutoRemplir → Insérer une réponse</strong>. Le texte est inséré à l'endroit du curseur. Ces réponses sont communes à tous les profils.</p>
+        <div id="snippets"></div>
+        <button type="button" id="add-snippet" class="secondary">+ Ajouter une réponse</button>
+      </section>
+
+      <section>
         <h2>Réglages</h2>
         <label class="check"><input type="checkbox" id="set-overwrite"> Remplacer les champs déjà remplis</label>
         <label class="check"><input type="checkbox" id="set-highlight" checked> Entourer en vert les champs remplis</label>
       </section>
 
-      <div class="actions">
+      <div class="actions sticky">
         <button type="submit" class="primary">Enregistrer</button>
         <span id="saved" class="saved" hidden>Enregistré ✓</span>
       </div>
@@ -48,7 +66,7 @@
 
     <section>
       <h2>Sauvegarde</h2>
-      <p class="muted">Exportez votre profil en JSON pour le réinstaller sur un autre ordinateur.</p>
+      <p class="muted">Exportez profils et réponses en JSON pour les réinstaller sur un autre ordinateur. L'import remplace tout le contenu actuel.</p>
       <button type="button" id="export" class="secondary">Exporter</button>
       <label class="secondary file-btn">Importer<input type="file" id="import" accept="application/json" hidden></label>
       <p id="import-msg" class="muted"></p>

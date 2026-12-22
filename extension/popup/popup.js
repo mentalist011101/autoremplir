@@ -1,16 +1,40 @@
-const FILES = ["shared/fields.js", "content/filler.js"];
+const FILES = ["shared/fields.js", "shared/storage.js", "content/filler.js"];
 const $ = (id) => document.getElementById(id);
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+let profileFilled = false;
+
 async function showProfileStatus() {
-  const { profile = {} } = await chrome.storage.local.get("profile");
-  const count = Object.values(profile).filter(v => v && String(v).trim()).length;
+  const state = await globalThis.AF_loadState({ migrate: true });
+  const active = globalThis.AF_activeProfile(state);
+
+  // Sélecteur de profil : affiché seulement s'il y en a plusieurs.
+  const row = $("profile-row");
+  const select = $("profile-select");
+  row.hidden = state.profiles.length < 2;
+  select.innerHTML = "";
+  for (const p of state.profiles) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    select.append(opt);
+  }
+  select.value = active.id;
+
+  const count = Object.values(active.data).filter(v => v && String(v).trim()).length;
+  profileFilled = count > 0;
   $("profile-status").textContent = count
-    ? `${count} information(s) enregistrée(s) dans votre profil.`
-    : "Votre profil est vide : remplissez-le d'abord.";
-  if (!count) $("fill").disabled = true;
+    ? `${count} information(s) dans le profil « ${active.name} ».`
+    : `Le profil « ${active.name} » est vide : remplissez-le d'abord.`;
+  $("fill").disabled = !profileFilled;
 }
+
+$("profile-select").addEventListener("change", async (e) => {
+  await chrome.storage.local.set({ activeProfileId: e.target.value });
+  $("result").hidden = true;
+  await showProfileStatus();
+});
 
 async function showShortcut() {
   const cmds = await chrome.commands.getAll();
@@ -28,7 +52,8 @@ function render(res) {
     return;
   }
   const lines = [];
-  lines.push(`<span class="ok">${res.filled.length} champ(s) rempli(s)</span> sur ${res.total} détecté(s).`);
+  lines.push(`<span class="ok">${res.filled.length} champ(s) rempli(s)</span> sur ${res.total} détecté(s)`
+    + (res.profileName ? ` avec le profil « ${escapeHtml(res.profileName)} ».` : "."));
   if (res.filled.length) lines.push("<ul>" + res.filled.map(f => `<li>${escapeHtml(f)}</li>`).join("") + "</ul>");
   const notes = [];
   if (res.skippedThirdParty) notes.push(`${res.skippedThirdParty} champ(s) sur un tiers (parent, tuteur…) laissé(s) vide(s).`);
@@ -54,7 +79,7 @@ $("fill").addEventListener("click", async () => {
     box.textContent = "Impossible de remplir cette page (page interne de Chrome, Web Store, PDF…).";
     console.warn(err);
   } finally {
-    $("fill").disabled = false;
+    $("fill").disabled = !profileFilled;
   }
 });
 

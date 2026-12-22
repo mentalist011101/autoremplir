@@ -10,6 +10,9 @@
     <h1>AutoRemplir</h1>
   </header>
 
+  <label id="profile-row" class="profile-row" hidden>Profil
+    <select id="profile-select"></select>
+  </label>
   <p id="profile-status" class="muted"></p>
 
   <button id="fill" class="primary">Remplir cette page</button>
@@ -18,9 +21,10 @@
   <div id="result" hidden></div>
 
   <footer>
-    <a href="#" id="open-options">Modifier mon profil</a>
+    <a href="#" id="open-options">Profils et réponses enregistrées</a>
   </footer>
 
+  <script src="../shared/storage.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
