@@ -23,7 +23,7 @@ async function showProfileStatus() {
   select.value = active.id;
 
   const count = Object.values(active.data).filter(v => v && String(v).trim()).length;
-  profileFilled = count > 0;
+  profileFilled = count > 0 || active.custom.some(c => c.keywords && c.value);
   $("profile-status").textContent = count
     ? `${count} information(s) dans le profil « ${active.name} ».`
     : `Le profil « ${active.name} » est vide : remplissez-le d'abord.`;
@@ -51,6 +51,10 @@ function render(res) {
     box.textContent = "Aucun résultat : la page n'a peut-être pas de formulaire accessible.";
     return;
   }
+  if (res.busy && !res.total) {
+    box.textContent = "Un remplissage est déjà en cours sur cette page.";
+    return;
+  }
   const lines = [];
   lines.push(`<span class="ok">${res.filled.length} champ(s) rempli(s)</span> sur ${res.total} détecté(s)`
     + (res.profileName ? ` avec le profil « ${escapeHtml(res.profileName)} ».` : "."));
@@ -70,8 +74,7 @@ $("fill").addEventListener("click", async () => {
   $("fill").disabled = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: FILES });
-    render(results && results[0] && results[0].result);
+    render(await globalThis.AF_fillTab(tab.id, FILES));
   } catch (err) {
     const box = $("result");
     box.hidden = false;

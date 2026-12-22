@@ -6,18 +6,22 @@ importScripts("shared/storage.js");
 
 const FILL_FILES = ["shared/fields.js", "shared/storage.js", "content/filler.js"];
 
+// Remplit la page et ses cadres (iframes) accessibles ; résultats additionnés.
 async function fillTab(tabId) {
-  const results = await chrome.scripting.executeScript({ target: { tabId }, files: FILL_FILES });
-  return results && results[0] && results[0].result;
+  return globalThis.AF_fillTab(tabId, FILL_FILES);
 }
 
 // Insère une réponse longue dans le champ où l'on a fait le clic droit.
 async function insertSnippet(tab, frameId, snippetId) {
   const state = await globalThis.AF_loadState();
   const snippet = state.snippets.find(s => s.id === snippetId);
-  if (!snippet) return { ok: false, reason: "Réponse introuvable." };
   const target = { tabId: tab.id, frameIds: [frameId || 0] };
   await chrome.scripting.executeScript({ target, files: ["shared/insert.js"] });
+  if (!snippet) {
+    const reason = "cette réponse n'existe plus (supprimée entre-temps).";
+    await chrome.scripting.executeScript({ target, func: (m) => globalThis.AF_toast(m, "error"), args: [reason] });
+    return { ok: false, reason };
+  }
   const [res] = await chrome.scripting.executeScript({
     target,
     func: (text) => globalThis.AF_insertText(text),
