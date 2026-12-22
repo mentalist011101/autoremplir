@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  remplissage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: Vérifier la syntaxe de l'extension
+        working-directory: extension
+        run: |
+          for f in $(find . -name "*.js"); do node --check "$f"; done
+          node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'))"
+
+      - name: Installer les dépendances de test
+        run: npm ci
+
+      # Google Chrome est préinstallé sur les machines ubuntu-latest de GitHub.
+      - name: Lancer les tests de remplissage
+        run: npm test
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
