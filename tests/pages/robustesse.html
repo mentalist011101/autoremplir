@@ -1,0 +1,27 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><body>
+<!-- Robustesse : pot de miel, champs cachés/désactivés, React-like, type=number/tel avec contraintes, recherche. -->
+<form id="f">
+ <label for="nm">Nom</label><input id="nm" data-expect="lastName">
+ <!-- Pot de miel anti-spam (WordPress, Contact Form 7...) : hors écran, ne doit JAMAIS être rempli -->
+ <div style="position:absolute;left:-9999px" aria-hidden="true"><label for="hp">Website</label><input id="hp" name="website" tabindex="-1" autocomplete="off" data-expect=""></div>
+ <div style="opacity:0;height:1px;overflow:hidden"><label for="hp2">E-mail (laisser vide)</label><input id="hp2" name="email_confirm" tabindex="-1" data-expect=""></div>
+ <!-- caché / désactivé -->
+ <div style="visibility:hidden"><label for="h1">Prénom</label><input id="h1" data-expect=""></div>
+ <label for="d1">Ville</label><input id="d1" disabled data-expect="">
+ <div hidden><label for="h2">Pays</label><input id="h2" data-expect=""></div>
+ <!-- téléphone en type=number (très courant) -->
+ <label for="tn">Téléphone</label><input id="tn" type="number" data-expect="phone:237600000000">
+ <!-- téléphone avec format imposé 9 chiffres -->
+ <label for="tp">Numéro WhatsApp</label><input id="tp" type="tel" pattern="[0-9]{9}" maxlength="9" data-expect="phone:600000000">
+ <!-- React-like : la valeur suivie par un tracker est relue au change -->
+ <label for="rx">Adresse e-mail</label><input id="rx" data-expect="email">
+ <!-- champ de recherche du site -->
+ <label for="se">Rechercher une ville</label><input id="se" type="search" data-expect="">
+</form>
+<script>
+ // Imitation de React : _valueTracker
+ const rx = document.getElementById('rx');
+ window.__reactSaw = null;
+ rx.addEventListener('input', e => { window.__reactSaw = e.target.value; });
+</script>
+</body></html>

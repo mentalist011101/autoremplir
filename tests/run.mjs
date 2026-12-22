@@ -30,7 +30,8 @@ const profile = {
   birthDate: '2004-01-25', birthPlace: 'Mbouda', nationality: 'Camerounaise', address: 'Bastos',
   city: 'Yaoundé', postalCode: 'BP 8390', country: 'Cameroun', profession: 'Ingénieur IA',
   organization: 'ENSPY', educationLevel: 'Master 2 | M2 | Bac+5', fieldOfStudy: 'Data Science',
-  linkedin: 'https://linkedin.com/in/jd', gender: 'Homme', maritalStatus: 'Célibataire',
+  linkedin: 'https://linkedin.com/in/jd', github: 'https://github.com/jd', website: 'https://jd.dev',
+  gender: 'Homme', maritalStatus: 'Célibataire',
   languages: 'Français, Anglais'
 };
 const firstAlt = (v) => String(v).split('|')[0].trim();
@@ -42,17 +43,22 @@ function age(iso) {
 }
 const custom = [{ label: 'Matricule', keywords: 'matricule', value: '21P001' }];
 // Format actuel : plusieurs profils. Le profil « Pro » est actif et sert aux tests.
-const store = {
+const storeFor = (p) => ({
   profiles: [
     { id: 'perso', name: 'Perso', data: { firstName: 'Autre', email: 'autre@exemple.com' }, custom: [] },
-    { id: 'pro', name: 'Pro', data: profile, custom }
+    { id: 'pro', name: 'Pro', data: p, custom }
   ],
   activeProfileId: 'pro',
   settings: {}
-};
+});
 // Ancien format (v0.1) : doit donner exactement le même résultat.
-const oldStore = { profile, custom, settings: {} };
-const fullName = `${profile.firstName} ${profile.lastName}`;
+const oldStoreFor = (p) => ({ profile: p, custom, settings: {} });
+// Une page peut préciser son propre profil : <meta name="af-profile" content='{"gender":"F"}'>
+function profileForPage(file) {
+  const html = fs.readFileSync(path.join(here, 'pages', file), 'utf8');
+  const m = html.match(/<meta name="af-profile" content='([^']*)'/);
+  return m ? { ...profile, ...JSON.parse(m[1]) } : profile;
+}
 
 const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
 let fails = 0, checks = 0;
@@ -77,7 +83,8 @@ async function fillPage(file, s) {
 
 const formPages = fs.readdirSync(path.join(here, 'pages')).filter(f => f.endsWith('.html') && f !== 'snippets.html');
 for (const file of formPages) {
-  const { page, res } = await fillPage(file, store);
+  const pageProfile = profileForPage(file);
+  const { page, res } = await fillPage(file, storeFor(pageProfile));
   const rows = await page.$$eval('[data-expect]', els => els.map(el => ({
     id: el.id || el.getAttribute('aria-labelledby') || el.name,
     expect: el.dataset.expect,
@@ -87,9 +94,9 @@ for (const file of formPages) {
   for (const r of rows) {
     const want = r.expect === '' ? ''
       : r.expect.includes(':') ? r.expect.slice(r.expect.indexOf(':') + 1)
-      : r.expect === 'fullName' ? fullName
-      : r.expect === 'age' ? age(profile.birthDate)
-      : firstAlt(profile[r.expect]);
+      : r.expect === 'fullName' ? `${pageProfile.firstName} ${pageProfile.lastName}`
+      : r.expect === 'age' ? age(pageProfile.birthDate)
+      : firstAlt(pageProfile[r.expect]);
     const ok = r.value === want;
     checks++; if (!ok) fails++;
     console.log(`  ${ok ? 'ok  ' : 'ÉCHEC'} ${String(r.id).padEnd(10)} attendu=${JSON.stringify(want)} obtenu=${JSON.stringify(r.value)}`);
@@ -110,7 +117,7 @@ for (const file of formPages) {
     console.log(`  ${ok ? 'ok  ' : 'ÉCHEC'} [choix] ${String(r.id).slice(0, 22).padEnd(22)} attendu=${JSON.stringify(r.expect)} obtenu=${JSON.stringify(r.value)}`);
   }
   // Même page avec l'ancien format de stockage : même nombre de champs remplis.
-  const old = await fillPage(file, oldStore);
+  const old = await fillPage(file, oldStoreFor(pageProfile));
   check(old.res.filled.length === res.filled.length, `[ancien format] ${old.res.filled.length} rempli(s), attendu ${res.filled.length}`);
   await old.page.close();
   await page.close();

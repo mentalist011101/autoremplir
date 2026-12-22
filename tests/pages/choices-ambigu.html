@@ -1,0 +1,23 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<!-- Profil propre à cette page (fusionné avec celui de run.mjs) -->
+<meta name="af-profile" content='{"maritalStatus":"Marié","educationLevel":"Licence","gender":"F"}'>
+<style>[role=radio]{display:block}</style><body><form><div role="list">
+<div role="listitem"><div role="heading">Situation matrimoniale</div>
+  <div role="radiogroup" data-expect-choice="Marié(e)" data-name="Non marié(e) listé avant Marié(e)">
+    <div role="radio" aria-checked="false" aria-label="Non marié(e)"></div><div role="radio" aria-checked="false" aria-label="Marié(e)"></div>
+  </div></div>
+<div role="listitem"><div role="heading">Niveau d'études</div>
+  <div role="radiogroup" data-expect-choice="" data-name="Licence ambiguë (L1/L2/L3)">
+    <div role="radio" aria-checked="false" aria-label="Licence 1"></div><div role="radio" aria-checked="false" aria-label="Licence 2"></div><div role="radio" aria-checked="false" aria-label="Licence 3"></div>
+  </div></div>
+<div role="listitem"><div role="heading">Sexe</div>
+  <div role="radiogroup" data-expect-choice="Féminin" data-name="profil F -> Féminin">
+    <div role="radio" aria-checked="false" aria-label="Masculin"></div><div role="radio" aria-checked="false" aria-label="Féminin"></div>
+  </div></div>
+<div role="listitem"><div role="heading">Gender</div>
+  <div role="radiogroup" data-expect-choice="Female" data-name="profil F, options Male/Female">
+    <div role="radio" aria-checked="false" aria-label="Male"></div><div role="radio" aria-checked="false" aria-label="Female"></div>
+  </div></div>
+</div></form>
+<script>document.querySelectorAll('[role=radio]').forEach(r => r.addEventListener('click', () => {
+  r.closest('[role=radiogroup]').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', 'false')); r.setAttribute('aria-checked', 'true'); }));</script></body></html>

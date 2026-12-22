@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><body><div role="list">
+<!-- Structure Google Forms : chaque case dans son propre listitem (sans titre). -->
+<div role="listitem" data-expect-choice="Français;Anglais"><div role="heading" id="q">Langues parlées</div>
+ <div role="list" aria-labelledby="q">
+  <div role="listitem"><label><div role="checkbox" aria-checked="false" aria-label="Français"></div>Français</label></div>
+  <div role="listitem"><label><div role="checkbox" aria-checked="false" aria-label="Anglais"></div>Anglais</label></div>
+ </div></div>
+<div role="listitem" data-expect-choice="Français;Anglais"><div role="heading" id="q2">Langues (structure simplifiée)</div>
+ <div role="list" aria-labelledby="q2">
+  <div role="checkbox" aria-checked="false" aria-label="Français">Français</div>
+  <div role="checkbox" aria-checked="false" aria-label="Anglais">Anglais</div>
+ </div></div>
+<div role="listitem"><div role="heading" id="q3">Pays</div>
+ <div role="listbox" id="lb" aria-labelledby="q3" data-expect-choice="Cameroun"><div role="option" aria-selected="true" data-value="">Choisir</div><div role="option" style="display:none" aria-selected="false" data-value="Cameroun">Cameroun</div></div></div>
+</div>
+<script>
+document.querySelectorAll('[role=checkbox]').forEach(c => c.addEventListener('click', () => c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true')));
+const lb=document.getElementById('lb'); window.__opens=0;
+lb.addEventListener('click',(e)=>{ if(e.target.closest('.popup'))return; window.__opens++; const p=document.createElement('div');p.className='popup';p.setAttribute('role','presentation');
+ const o=document.createElement('div');o.setAttribute('role','option');o.dataset.value='Cameroun';o.textContent='Cameroun';
+ o.addEventListener('click',()=>{lb.querySelectorAll('[role=option]').forEach(x=>x.setAttribute('aria-selected','false'));lb.children[1].setAttribute('aria-selected','true');lb.children[1].style.display='';document.querySelectorAll('.popup').forEach(x=>x.remove());});
+ p.appendChild(o); lb.appendChild(p);});
+</script></body>

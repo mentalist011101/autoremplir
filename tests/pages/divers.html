@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><body>
+<label for="d1">Date of birth (MM/DD/YYYY)</label><input id="d1" data-expect="birthDate:01/25/2004">
+<label for="d2">Date de naissance (AAAA-MM-JJ)</label><input id="d2" data-expect="birthDate:2004-01-25">
+<label for="d3">Date de naissance</label><input id="d3" readonly class="datepicker" data-expect="">
+<div id="host"></div>
+<script>
+ const r = document.getElementById('host').attachShadow({ mode: 'open' });
+ r.innerHTML = '<label for="s1">Prénom</label><input id="s1">';
+</script></body>

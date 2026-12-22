@@ -1,0 +1,105 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<!-- Questions à choix difficiles. data-expect-choice = option(s) attendue(s) séparées par « ; ». -->
+<style>[role=radio],[role=checkbox],[role=option]{display:block;padding:2px}.hid{display:none}.popup{border:1px solid #999}</style>
+<body><form><div role="list">
+
+<!-- 1. Cases à cocher Google Forms : chaque option dans son propre role=listitem (structure réelle de GForms, classe eBFwI) -->
+<div role="listitem" data-expect-choice="Français;Anglais" data-name="GF cases (listitem par option)">
+  <div role="heading" id="c1">Langues parlées <span aria-label="Question obligatoire">*</span></div>
+  <div role="list" aria-labelledby="c1">
+    <div role="listitem" class="eBFwI"><label><div role="checkbox" aria-checked="false" aria-label="Français" data-answer-value="Français"></div><span>Français</span></label></div>
+    <div role="listitem" class="eBFwI"><label><div role="checkbox" aria-checked="false" aria-label="Anglais" data-answer-value="Anglais"></div><span>Anglais</span></label></div>
+    <div role="listitem" class="eBFwI"><label><div role="checkbox" aria-checked="false" aria-label="Allemand" data-answer-value="Allemand"></div><span>Allemand</span></label></div>
+    <div role="listitem" class="eBFwI"><label><div role="checkbox" aria-checked="false" aria-label="Autre :" data-answer-value="__other_option__"></div><span>Autre :</span></label><input type="text" aria-label="Autre réponse" data-expect=""></div>
+  </div>
+</div>
+
+<!-- 2. Options proches Master 1 / Master 2 -->
+<div role="listitem"><div role="heading">Niveau d'études</div>
+  <div role="radiogroup" data-expect-choice="Master 2" data-name="Master 1 / Master 2">
+    <div role="radio" aria-checked="false" aria-label="Licence 3"></div><div role="radio" aria-checked="false" aria-label="Master 1"></div><div role="radio" aria-checked="false" aria-label="Master 2"></div>
+  </div></div>
+
+<!-- 3. Majuscules / ponctuation -->
+<div role="listitem"><div role="heading">SEXE :</div>
+  <div role="radiogroup" data-expect-choice="MASCULIN." data-name="MAJUSCULES + ponctuation">
+    <div role="radio" aria-checked="false" aria-label="FÉMININ."></div><div role="radio" aria-checked="false" aria-label="MASCULIN."></div>
+  </div></div>
+
+<!-- 4. Non marié(e) avant Marié(e), profil maritalStatus = "Célibataire" -> Non marié(e)? non : on attend aucune erreur grossière -->
+<div role="listitem"><div role="heading">Situation matrimoniale</div>
+  <div role="radiogroup" data-expect-choice="" data-name="Statut : Non marié/Marié (profil Célibataire)">
+    <div role="radio" aria-checked="false" aria-label="Marié(e)"></div><div role="radio" aria-checked="false" aria-label="Veuf/Veuve"></div>
+  </div></div>
+
+<!-- 5. Question déjà répondue -->
+<div role="listitem"><div role="heading">Genre</div>
+  <div role="radiogroup" data-expect-choice="Femme" data-name="déjà répondue (Femme)">
+    <div role="radio" aria-checked="false" aria-label="Homme"></div><div role="radio" aria-checked="true" aria-label="Femme"></div>
+  </div></div>
+
+<!-- 6. Liste déroulante ARIA dont la fenêtre surgissante est ajoutée à <body> (MUI, React-Select...) -->
+<div role="listitem" data-expect-choice="Cameroun" data-name="listbox popup dans body">
+  <div role="heading" id="c6">Pays</div>
+  <div role="listbox" id="lb6" aria-labelledby="c6">
+    <div role="option" aria-selected="true" data-value="">Choisir</div>
+    <div role="option" class="hid" aria-selected="false" data-value="Bénin">Bénin</div>
+    <div role="option" class="hid" aria-selected="false" data-value="Cameroun">Cameroun</div>
+  </div></div>
+
+<!-- 7. Tranche d'âge -->
+<div role="listitem"><div role="heading">Tranche d'âge</div>
+  <div role="radiogroup" data-expect-choice="18-25 ans" data-name="tranche d'âge (22 ans)">
+    <div role="radio" aria-checked="false" aria-label="Moins de 18 ans"></div><div role="radio" aria-checked="false" aria-label="18-25 ans"></div><div role="radio" aria-checked="false" aria-label="Plus de 25 ans"></div>
+  </div></div>
+
+<!-- 8. Oui/Non avec mot-clé -->
+<div role="listitem"><div role="heading">Possédez-vous un ordinateur portable ?</div>
+  <div role="radiogroup" data-expect-choice="" data-name="Oui/Non ordinateur portable">
+    <div role="radio" aria-checked="false" aria-label="Oui"></div><div role="radio" aria-checked="false" aria-label="Non"></div>
+  </div></div>
+
+<!-- 9. Grille à choix multiples : chaque ligne est un radiogroup -->
+<div role="listitem"><div role="heading">Niveau dans chaque langue</div>
+  <div role="radiogroup" aria-label="Français" data-expect-choice="" data-name="grille ligne Français">
+    <div role="radio" aria-checked="false" aria-label="Débutant"></div><div role="radio" aria-checked="false" aria-label="Courant"></div>
+  </div></div>
+</div>
+
+<!-- 10. Select natif : M / F -->
+<label for="s1">Sexe</label><select id="s1" data-expect-choice="M"><option value="">--</option><option>F</option><option>M</option></select>
+<!-- 11. Select natif : niveaux BAC -->
+<label for="s2">Dernier diplôme</label><select id="s2" data-expect-choice="BAC + 5"><option value="">Sélectionnez</option><option>BAC</option><option>BAC + 2</option><option>BAC + 3</option><option>BAC + 5</option></select>
+<!-- 12. Select natif : la première option est une vraie valeur pré-sélectionnée -->
+<label for="s3">Pays de résidence</label><select id="s3" data-expect-choice="Cameroun"><option>Algérie</option><option>Cameroun</option></select>
+<!-- 13. radios natifs avec option Autre et champ texte -->
+<fieldset data-expect-choice="Célibataire"><legend>Situation familiale</legend>
+ <label><input type="radio" name="sf"> Marié(e)</label>
+ <label><input type="radio" name="sf"> Célibataire</label>
+ <label><input type="radio" name="sf"> Autre : <input type="text" name="sf_autre" data-expect=""></label>
+</fieldset>
+<!-- 14. cases natives à noms différents (Django/PHP lang_fr, lang_en) -->
+<!-- Limite connue : cases natives avec des « name » différents, non regroupées : rien n'est coché. -->
+<div data-expect-choice=""><p>Langues</p>
+ <label><input type="checkbox" name="lang_fr"> Français</label>
+ <label><input type="checkbox" name="lang_en"> Anglais</label>
+</div>
+<!-- 15. radios natifs dans un tableau, libellé dans une autre cellule -->
+<table><tr><td>Sexe</td><td data-expect-choice="" data-note="Limite connue : libellé de la question dans une autre cellule du tableau"><input type="radio" name="sx" id="sx1"><label for="sx1">Masculin</label> <input type="radio" name="sx" id="sx2"><label for="sx2">Féminin</label></td></tr></table>
+</form>
+<script>
+document.querySelectorAll('[role=radio]').forEach(r => r.addEventListener('click', () => {
+  r.closest('[role=radiogroup]').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', 'false')); r.setAttribute('aria-checked', 'true'); }));
+document.querySelectorAll('[role=checkbox]').forEach(c => c.addEventListener('click', () => c.setAttribute('aria-checked', c.getAttribute('aria-checked') === 'true' ? 'false' : 'true')));
+// listbox dont la popup va dans <body>
+const lb = document.getElementById('lb6');
+lb.addEventListener('click', (e) => {
+  if (document.getElementById('pop6')) return;
+  const pop = document.createElement('div'); pop.id = 'pop6'; pop.className = 'popup'; pop.setAttribute('role', 'presentation');
+  lb.querySelectorAll('[role=option]').forEach(o => { if (!o.dataset.value) return;
+    const c = document.createElement('div'); c.setAttribute('role', 'option'); c.dataset.value = o.dataset.value; c.textContent = o.textContent;
+    c.addEventListener('click', () => { lb.querySelectorAll('[role=option]').forEach(x => { x.setAttribute('aria-selected', 'false'); x.classList.add('hid'); }); o.setAttribute('aria-selected', 'true'); o.classList.remove('hid'); pop.remove(); });
+    pop.appendChild(c); });
+  document.body.appendChild(pop);
+});
+</script></body></html>
