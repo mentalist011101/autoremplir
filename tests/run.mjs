@@ -81,7 +81,7 @@ async function fillPage(file, s) {
   return { page, res };
 }
 
-const formPages = fs.readdirSync(path.join(here, 'pages')).filter(f => f.endsWith('.html') && f !== 'snippets.html');
+const formPages = fs.readdirSync(path.join(here, 'pages')).filter(f => f.endsWith('.html') && !['snippets.html', 'learning.html'].includes(f));
 for (const file of formPages) {
   const pageProfile = profileForPage(file);
   const { page, res } = await fillPage(file, storeFor(pageProfile));
@@ -157,6 +157,66 @@ console.log('\nsnippets.html : insertion de réponses');
   x = await insert('#case', 'non');
   check(!x.r.ok, `case à cocher refusée -> ${JSON.stringify(x.r.reason)}`);
   await page.close();
+}
+
+// ---------- Apprentissage : suggestions tirées des saisies manuelles ----------
+console.log('\nlearning.html : apprentissage des saisies');
+async function learningRun(learn, ignoredLabels = []) {
+  const page = await browser.newPage();
+  await page.goto('file://' + path.join(here, 'pages', 'learning.html'));
+  const initial = {
+    profiles: [{ id: 'p', name: 'P', data: { firstName: 'Jean', lastName: 'DUPONT', email: 'jean@exemple.com' }, custom: [] }],
+    activeProfileId: 'p', suggestions: [], ignoredLabels, settings: { learn }
+  };
+  // Stockage simulé qui accepte aussi les écritures.
+  await page.evaluate((st) => {
+    window.__store = st;
+    window.chrome = window.chrome || {};
+    window.chrome.storage = { local: {
+      get: async (keys) => Object.fromEntries(Object.entries(window.__store).filter(([k]) => !keys || keys.includes(k))),
+      set: async (obj) => { Object.assign(window.__store, obj); }
+    } };
+  }, initial);
+  await page.evaluate(fieldsSrc);
+  await page.evaluate(storageSrc);
+  await page.evaluate(fillerSrc);
+  // L'utilisateur tape lui-même, puis quitte le champ (Tab) : l'événement change part.
+  const typed = {
+    '#inscription': 'INS-2026-042', '#nat': 'Camerounaise', '#pere': 'Paul DUPONT',
+    '#carte': '4970 1012 3456 7890', '#promo': '4111 1111 1111 1111', '#secondaire': 'jean@exemple.com',
+    '#ignore': 'Rouge', '#prenom': 'Jeannot', '#court': 'Par goût.', '#mdp': 'secret123',
+    '#motiv': 'Je souhaite participer pour approfondir mes compétences en science des données et rencontrer la communauté.'
+  };
+  for (const [sel, text] of Object.entries(typed)) {
+    await page.click(sel, { clickCount: 3 });
+    await page.keyboard.type(text);
+    await page.keyboard.press('Tab');
+  }
+  await new Promise(r => setTimeout(r, 300));
+  const sugg = await page.evaluate(() => window.__store.suggestions || []);
+  await page.close();
+  return sugg;
+}
+{
+  const sugg = await learningRun(true, ['couleur preferee']);
+  const find = (label) => sugg.find(s => s.label.startsWith(label));
+  const ins = find("Numéro d'inscription");
+  check(ins && ins.kind === 'custom' && ins.value === 'INS-2026-042' && ins.keywords === 'numero d inscription', `champ inconnu -> nouveau champ ${JSON.stringify(ins && { kind: ins.kind, keywords: ins.keywords })}`);
+  const nat = find('Nationalité');
+  check(nat && nat.kind === 'profile' && nat.key === 'nationality' && nat.value === 'Camerounaise', 'champ reconnu mais vide dans le profil -> champ du profil « nationality »');
+  const motiv = find('Pourquoi voulez-vous participer');
+  check(motiv && motiv.kind === 'snippet', 'longue réponse à une question ouverte -> réponse réutilisable');
+  check(!find('Pourquoi ce choix'), 'réponse courte à une question ouverte : rien');
+  check(!find('Nom du père'), 'champ sur un tiers : rien');
+  check(!find('Numéro de carte'), 'libellé sensible (carte bancaire) : rien');
+  check(!find('Code promo'), 'valeur qui ressemble à une carte bancaire : rien');
+  check(!find('Contact secondaire'), 'valeur déjà dans le profil : rien');
+  check(!find('Couleur préférée'), 'libellé marqué « ne plus proposer » : rien');
+  check(!find('Prénom'), 'champ rempli par l\'extension puis corrigé : rien');
+  check(!sugg.some(s => s.value === 'secret123'), 'mot de passe : jamais');
+  check(sugg.length === 3, `exactement 3 suggestions (obtenu ${sugg.length})`);
+  const off = await learningRun(false);
+  check(off.length === 0, `apprentissage désactivé : aucune suggestion (obtenu ${off.length})`);
 }
 
 // ---------- Normalisation de l'état (migration, données abîmées) ----------
