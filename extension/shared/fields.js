@@ -126,6 +126,19 @@ globalThis.AF_SYNONYMS = [
 // valeur le contient aussi.
 globalThis.AF_NEGATIONS = ["non", "not", "never", "pas", "sans", "aucun", "aucune", "no", "jamais"];
 
+// Libellés de champs dont la saisie n'est JAMAIS proposée à l'apprentissage
+// (mots de passe, données bancaires, numéros d'identité, codes, recherche).
+globalThis.AF_SENSITIVE = [
+  "mot de passe", "password", "passwd", "passe", "carte bancaire", "carte de credit", "credit card",
+  "debit card", "card number", "numero de carte", "cvv", "cvc", "cryptogramme", "expiration",
+  "iban", "rib", "bic", "swift", "numero de compte", "account number", "compte bancaire", "bank account",
+  "code secret", "pin", "otp", "code de verification", "verification code", "code de confirmation",
+  "cni", "carte nationale", "carte d identite", "identite", "passeport", "passport", "piece d identite",
+  "id number", "national id", "securite sociale", "social security", "ssn", "nif", "niu",
+  "numero d identification", "identifiant", "login", "username", "nom d utilisateur", "pseudo",
+  "captcha", "recherche", "rechercher", "search", "token", "cle api", "api key", "secret"
+];
+
 // Options à ne jamais choisir automatiquement.
 globalThis.AF_NEVER_PICK = ["autre", "other", "choisir", "choose", "selectionner", "select", "aucun", "none"];
 

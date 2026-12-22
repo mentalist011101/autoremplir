@@ -4,14 +4,20 @@
 //   profiles        [{ id, name, data: { firstName, ... }, custom: [{ label, keywords, value }] }]
 //   activeProfileId id du profil utilisé pour remplir
 //   snippets        [{ id, title, text }]  réponses longues insérées par clic droit
-//   settings        { overwrite, highlight }
+//   suggestions     [{ id, kind, key, label, keywords, value, site, date }]  saisies à valider
+//                   kind : "profile" (champ du profil vide), "custom" (nouveau champ), "snippet" (réponse longue)
+//   ignoredLabels   libellés normalisés pour lesquels ne plus rien proposer
+//   settings        { overwrite, highlight, learn }
 //
 // Ancien format (v0.1) : { profile, custom, settings }. Il est converti en un profil
 // « Principal » à la lecture, et réécrit au nouveau format par les pages de l'extension.
 //
 // Pas de const/let au niveau global : ce fichier est réinjecté à chaque remplissage.
 
-globalThis.AF_KEYS = ["profiles", "activeProfileId", "snippets", "settings", "profile", "custom"];
+globalThis.AF_KEYS = ["profiles", "activeProfileId", "snippets", "suggestions", "ignoredLabels", "settings", "profile", "custom"];
+
+// Nombre maximal de suggestions gardées en attente (les plus anciennes partent).
+globalThis.AF_MAX_SUGGESTIONS = 40;
 
 globalThis.AF_newId = function () {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -75,13 +81,35 @@ globalThis.AF_normalizeState = function (raw) {
       })
     : [];
 
+  const KINDS = ["profile", "custom", "snippet"];
+  const seenSuggestions = new Set();
+  const suggestions = Array.isArray(raw.suggestions)
+    ? raw.suggestions
+        .filter(s => isObj(s) && KINDS.includes(s.kind) && String(s.value ?? "").trim())
+        .map((s, index) => ({
+          id: uniqueId(s.id, seenSuggestions, `suggestion-${index + 1}`),
+          kind: s.kind,
+          key: String(s.key ?? ""),
+          label: String(s.label ?? "").trim().slice(0, 120),
+          keywords: String(s.keywords ?? "").trim(),
+          value: String(s.value),
+          site: String(s.site ?? "").slice(0, 100),
+          date: String(s.date ?? "")
+        }))
+        .slice(-globalThis.AF_MAX_SUGGESTIONS)
+    : [];
+  const ignoredLabels = Array.isArray(raw.ignoredLabels)
+    ? [...new Set(raw.ignoredLabels.map(x => String(x).trim()).filter(Boolean))].slice(-300)
+    : [];
+
   // Réglages : seuls de vrais booléens comptent (« "false" » ne doit pas activer l'écrasement).
   const rawSettings = isObj(raw.settings) ? raw.settings : {};
   const settings = {
     overwrite: rawSettings.overwrite === true,
-    highlight: rawSettings.highlight !== false
+    highlight: rawSettings.highlight !== false,
+    learn: rawSettings.learn !== false
   };
-  return { profiles, activeProfileId, snippets, settings };
+  return { profiles, activeProfileId, snippets, suggestions, ignoredLabels, settings };
 };
 
 globalThis.AF_activeProfile = function (state) {

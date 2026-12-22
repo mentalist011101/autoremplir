@@ -28,6 +28,7 @@
   const THIRD_PARTY = globalThis.AF_THIRD_PARTY || [];
   const OPEN_QUESTION = globalThis.AF_OPEN_QUESTION || [];
   const NEGATIONS = globalThis.AF_NEGATIONS || [];
+  const SENSITIVE = globalThis.AF_SENSITIVE || [];
   const AUTOCOMPLETE = globalThis.AF_AUTOCOMPLETE || {};
   const SYNONYMS = globalThis.AF_SYNONYMS || [];
   const NEVER_PICK = globalThis.AF_NEVER_PICK || [];
@@ -143,7 +144,8 @@
       if (c.value && kws.length && hasAny(text, kws)) return { key: "custom", value: c.value, label: c.label || kws[0] };
     }
     // 2. Pièges anti-spam et questions ouvertes (réponse rédigée) : on ne touche pas.
-    if (hasAny(text, TRAP_WORDS) || hasAny(text, OPEN_QUESTION)) return { key: "skip" };
+    if (hasAny(text, TRAP_WORDS)) return { key: "skip", reason: "trap" };
+    if (hasAny(text, OPEN_QUESTION)) return { key: "skip", reason: "open" };
     // 3. Champ concernant une autre personne : on ne touche pas.
     if (hasAny(text, THIRD_PARTY)) return { key: "thirdParty" };
     // 4. Règles du profil.
@@ -151,7 +153,7 @@
       if (rule.exclude && hasAny(text, rule.exclude)) continue;
       const anyOk = rule.any ? hasAny(text, rule.any) : false;
       const allOk = rule.all ? rule.all.every(group => hasAny(text, group)) : false;
-      if (anyOk || allOk) return { key: rule.key };
+      if (anyOk || allOk) return rule.key === "skip" ? { key: "skip", reason: "rule" } : { key: rule.key };
     }
     return null;
   }
@@ -329,7 +331,7 @@
     if (!m) m = matchRules(d.secondary);
     if (!m && el.type === "email") m = { key: "email" };
     if (!m && el.type === "tel") m = { key: "phone" };
-    if (m && el.tagName === "TEXTAREA" && NOT_IN_TEXTAREA.has(m.key)) m = { key: "skip" };
+    if (m && el.tagName === "TEXTAREA" && NOT_IN_TEXTAREA.has(m.key)) m = { key: "skip", reason: "open" };
     return m;
   }
 
@@ -353,15 +355,25 @@
     return true;
   }
 
+  // Champs laissés vides que l'utilisateur remplira peut-être à la main (apprentissage).
+  const toWatch = [];
   const textFields = Array.from(document.querySelectorAll("input, textarea, select")).filter(isFillable);
   for (const el of textFields) {
     total++;
     const d = describe(el);
     const m = classify(el, d);
-    if (!m || m.key === "skip") { unknown++; continue; }
+    if (!m || m.key === "skip") {
+      unknown++;
+      if (el.tagName !== "SELECT" && !(m && m.reason === "trap")) toWatch.push({ el, mode: m && m.reason === "open" ? "open" : "unknown" });
+      continue;
+    }
     if (m.key === "thirdParty") { skippedThirdParty++; continue; }
     const raw = valueOf(m, el, d.raw);
-    if (!raw) { missingValue++; continue; }
+    if (!raw) {
+      missingValue++;
+      if (el.tagName !== "SELECT" && m.key !== "custom") toWatch.push({ el, mode: "missing", key: m.key });
+      continue;
+    }
     const isSelect = el.tagName === "SELECT";
     if (!isSelect && el.value && !settings.overwrite) { skippedNotEmpty++; continue; }
     if (isSelect && el.selectedIndex > 0 && !settings.overwrite) { skippedNotEmpty++; continue; }
@@ -551,6 +563,92 @@
     filled.push(labelOf(m) + " (choix)");
   }
 
+  // ======================================================================
+  // 3. Apprentissage : ce que vous tapez à la main dans un champ laissé vide
+  // ======================================================================
+  // Rien n'est ajouté au profil : une suggestion est enregistrée, à valider sur la page
+  // des profils. Jamais pour un mot de passe, une carte, un numéro d'identité, un tiers.
+  if (settings.learn) {
+    const watched = globalThis.__AF_watched || (globalThis.__AF_watched = new WeakSet());
+    for (const w of toWatch) {
+      if (watched.has(w.el)) continue;
+      watched.add(w.el);
+      w.el.addEventListener("change", () => { learnFrom(w).catch(() => {}); });
+    }
+  }
+
+  // Libellé lisible d'un champ (pour la suggestion), sans « * » ni « Votre réponse ».
+  function humanLabel(el) {
+    const candidatesText = [];
+    if (el.id) document.querySelectorAll(`label[for="${CSS.escape(el.id)}"]`).forEach(l => candidatesText.push(l.textContent));
+    const wrap = el.closest("label");
+    if (wrap) candidatesText.push(wrap.textContent);
+    candidatesText.push(textOfIds(el.getAttribute("aria-labelledby")));
+    const item = questionItem(el);
+    if (item) { const h = item.querySelector('[role="heading"]'); if (h) candidatesText.push(h.textContent); }
+    candidatesText.push(el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"));
+    const clean = (t) => String(t || "").replace(/[*:]+/g, " ").replace(/\s+/g, " ").trim();
+    const bad = ["votre reponse", "your answer", "reponse", "answer"];
+    const label = candidatesText.map(clean).find(t => t && !bad.includes(norm(t)));
+    return (label || "").slice(0, 80);
+  }
+  // Numéro de carte bancaire (contrôle de Luhn sur 13 à 19 chiffres).
+  function looksLikeCard(value) {
+    const digits = value.replace(/[\s-]/g, "");
+    if (!/^\d{13,19}$/.test(digits)) return false;
+    let sum = 0;
+    for (let i = 0; i < digits.length; i++) {
+      let n = Number(digits[digits.length - 1 - i]);
+      if (i % 2) { n *= 2; if (n > 9) n -= 9; }
+      sum += n;
+    }
+    return sum % 10 === 0;
+  }
+  async function learnFrom(w) {
+    const el = w.el;
+    const value = el.value.trim();
+    if (value.length < 2) return;
+    const label = humanLabel(el);
+    const normLabel = norm(label);
+    if (!normLabel || hasAny(normLabel, SENSITIVE) || hasAny(normLabel, THIRD_PARTY) || hasAny(normLabel, TRAP_WORDS)) return;
+    if (looksLikeCard(value)) return;
+
+    // Quel type de suggestion ?
+    let kind, key = "";
+    const isLong = value.length >= 80;
+    if (w.mode === "open") {
+      if (!isLong) return;                       // réponse courte à une question ouverte : rien
+      kind = "snippet";
+    } else if (w.mode === "missing") {
+      if (["age", "birthDatePlace"].includes(w.key)) return;   // valeurs calculées
+      kind = "profile"; key = w.key;
+    } else {
+      kind = el.tagName === "TEXTAREA" && isLong ? "snippet" : "custom";
+    }
+    if (kind === "custom" && value.length > 150) return;
+
+    const latest = globalThis.AF_normalizeState(await chrome.storage.local.get(globalThis.AF_KEYS));
+    if (!latest.settings.learn || latest.ignoredLabels.includes(normLabel)) return;
+    // Déjà connu (même valeur dans un profil, un champ personnalisé ou une réponse) : rien.
+    const known = new Set();
+    for (const p of latest.profiles) {
+      Object.values(p.data).forEach(v => known.add(norm(v)));
+      p.custom.forEach(c => known.add(norm(c.value)));
+    }
+    latest.snippets.forEach(sn => known.add(norm(sn.text)));
+    if (known.has(norm(value))) return;
+
+    const keywords = normLabel.split(" ").slice(0, 6).join(" ");
+    const suggestion = {
+      id: globalThis.AF_newId(), kind, key, label: label || keywords, keywords, value,
+      site: location.hostname, date: new Date().toISOString()
+    };
+    // Une seule suggestion par libellé et par type : la plus récente remplace l'ancienne.
+    const others = latest.suggestions.filter(x => !(x.kind === kind && norm(x.label) === normLabel && x.key === key));
+    const suggestions = [...others, suggestion].slice(-globalThis.AF_MAX_SUGGESTIONS);
+    await chrome.storage.local.set({ suggestions });
+  }
+
   // ---------- Bandeau de confirmation ----------
   // Dans un cadre (iframe) sans formulaire, pas de bandeau : celui de la page suffit.
   const isTop = window.top === window;
@@ -566,15 +664,22 @@
       if (skippedNotEmpty) extra.push(`${skippedNotEmpty} déjà rempli(s), non modifié(s)`);
       if (noOption) extra.push(`${noOption} question(s) à choix sans option correspondant à votre profil`);
       const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-      const profileTag = state.profiles.length > 1 ? ` (profil ${esc(active.name)})` : "";
+      const profileTag = state.profiles.length > 1 ? ` · ${esc(active.name)}` : "";
       shadow.innerHTML = `
         <style>
-          .t{font:14px/1.4 system-ui,sans-serif;background:#111827;color:#f9fafb;padding:12px 14px;
-             border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:320px}
-          .t b{color:#86efac} .s{color:#d1d5db;font-size:12px;margin-top:4px}
+          .t{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#16181d;color:#f7f3ea;
+             padding:12px 16px 13px;border-radius:6px;border-left:4px solid #e0661c;max-width:330px;
+             box-shadow:3px 3px 0 rgba(22,24,29,.28),0 12px 28px -12px rgba(22,24,29,.6)}
+          .k{display:block;font:600 10px/1 ui-monospace,"Cascadia Mono",monospace;letter-spacing:.16em;
+             text-transform:uppercase;color:#e0661c;margin-bottom:6px}
+          .n{font-weight:700;font-size:18px;color:#f2ce1b}
+          .s{color:#c9c4b8;font-size:12px;margin-top:6px}
+          .c{font-style:italic;color:#f7f3ea;margin-top:6px;font-family:Georgia,serif}
         </style>
-        <div class="t"><b>AutoRemplir</b>${profileTag} : ${filled.length} champ(s) rempli(s).
-          <div class="s">${extra.join("<br>")}${extra.length ? "<br>" : ""}Vérifiez avant d'envoyer.</div>
+        <div class="t"><span class="k">AutoRemplir${profileTag}</span>
+          <span class="n">${filled.length}</span> champ(s) rempli(s).
+          ${extra.length ? `<div class="s">${extra.join("<br>")}</div>` : ""}
+          <div class="c">Relisez avant d'envoyer.</div>
         </div>`;
       document.documentElement.appendChild(host);
       setTimeout(() => host.remove(), 5000);

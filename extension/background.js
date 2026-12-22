@@ -94,14 +94,28 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   }
 });
 
+// ---------- Pastille : nombre de suggestions à valider ----------
+async function updateBadge() {
+  const state = await globalThis.AF_loadState();
+  const n = state.suggestions.length;
+  await chrome.action.setBadgeBackgroundColor({ color: "#b4400f" });
+  if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: "#fffdf8" });
+  await chrome.action.setBadgeText({ text: n ? String(Math.min(n, 99)) : "" });
+  await chrome.action.setTitle({ title: n ? `AutoRemplir : ${n} suggestion(s) à valider` : "AutoRemplir" });
+}
+globalThis.AF_updateBadge = updateBadge;
+
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.snippets) scheduleMenuRebuild();
+  if (area !== "local") return;
+  if (changes.snippets) scheduleMenuRebuild();
+  if (changes.suggestions) updateBadge().catch(() => {});
 });
 
-chrome.runtime.onStartup.addListener(() => { scheduleMenuRebuild(); });
+chrome.runtime.onStartup.addListener(() => { scheduleMenuRebuild(); updateBadge().catch(() => {}); });
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await globalThis.AF_loadState({ migrate: true });   // v0.1 -> profils multiples
   await scheduleMenuRebuild();
+  await updateBadge().catch(() => {});
   if (reason === "install") chrome.runtime.openOptionsPage();
 });
