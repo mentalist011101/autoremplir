@@ -1,5 +1,6 @@
 // Injecté à la demande dans l'onglet actif (clic sur « Remplir », raccourci ou clic droit),
-// dans la page et dans ses cadres (iframes) accessibles.
+// dans la page et dans ses cadres (iframes) accessibles. Avec l'option « pages suivantes »,
+// aussi sur la page suivante d'un Google Forms que vous avez commencé à remplir.
 // Ne soumet jamais le formulaire : il remplit, surligne et vous laisse vérifier.
 // La valeur de la dernière expression (la promesse) est renvoyée au popup.
 //
@@ -12,6 +13,11 @@
 // (question ouverte, autre personne, option ambiguë, piège anti-spam), on ne touche à rien.
 
 (async () => {
+  // Lancé seul sur la page suivante d'un Google Forms (voir shared/gforms.js) ? Le drapeau est
+  // posé juste avant l'injection par AF_fillTab, et effacé aussitôt pour le remplissage suivant.
+  const auto = globalThis.__AF_auto === true;
+  globalThis.__AF_auto = false;
+
   // Deux remplissages en même temps (raccourci puis popup) se gêneraient : un seul à la fois.
   if (globalThis.__AF_running) {
     return { busy: true, filled: [], skippedThirdParty: 0, skippedNotEmpty: 0, unknown: 0, missingValue: 0, noOption: 0, total: 0 };
@@ -651,8 +657,9 @@
 
   // ---------- Bandeau de confirmation ----------
   // Dans un cadre (iframe) sans formulaire, pas de bandeau : celui de la page suffit.
+  // Remplissage automatique (page suivante) : un bandeau seulement si des champs ont été remplis.
   const isTop = window.top === window;
-  if (isTop || total > 0) {
+  if (auto ? filled.length > 0 : (isTop || total > 0)) {
     try {
       document.getElementById("autoremplir-toast")?.remove();   // un seul bandeau à la fois
       const host = document.createElement("div");
@@ -676,7 +683,7 @@
           .s{color:#c9c4b8;font-size:12px;margin-top:6px}
           .c{font-style:italic;color:#f7f3ea;margin-top:6px;font-family:Georgia,serif}
         </style>
-        <div class="t"><span class="k">AutoRemplir${profileTag}</span>
+        <div class="t"><span class="k">AutoRemplir${auto ? " · page suivante" : ""}${profileTag}</span>
           <span class="n">${filled.length}</span> champ(s) rempli(s).
           ${extra.length ? `<div class="s">${extra.join("<br>")}</div>` : ""}
           <div class="c">Relisez avant d'envoyer.</div>
@@ -686,6 +693,6 @@
     } catch (_) { /* page qui refuse l'ajout d'éléments : le popup affiche le résumé */ }
   }
 
-  return { filled, skippedThirdParty, skippedNotEmpty, unknown, missingValue, noOption, total, profileName: active.name };
+  return { filled, skippedThirdParty, skippedNotEmpty, unknown, missingValue, noOption, total, profileName: active.name, auto };
   }
 })();

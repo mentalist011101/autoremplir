@@ -7,7 +7,8 @@
 //   suggestions     [{ id, kind, key, label, keywords, value, site, date }]  saisies à valider
 //                   kind : "profile" (champ du profil vide), "custom" (nouveau champ), "snippet" (réponse longue)
 //   ignoredLabels   libellés normalisés pour lesquels ne plus rien proposer
-//   settings        { overwrite, highlight, learn }
+//   settings        { overwrite, highlight, learn, continuePages }
+//                   continuePages : remplir les pages suivantes d'un Google Forms (voir shared/gforms.js)
 //
 // Ancien format (v0.1) : { profile, custom, settings }. Il est converti en un profil
 // « Principal » à la lecture, et réécrit au nouveau format par les pages de l'extension.
@@ -107,7 +108,8 @@ globalThis.AF_normalizeState = function (raw) {
   const settings = {
     overwrite: rawSettings.overwrite === true,
     highlight: rawSettings.highlight !== false,
-    learn: rawSettings.learn !== false
+    learn: rawSettings.learn !== false,
+    continuePages: rawSettings.continuePages === true
   };
   return { profiles, activeProfileId, snippets, suggestions, ignoredLabels, settings };
 };
@@ -136,12 +138,29 @@ globalThis.AF_saveState = async function (state) {
 // Lance le remplissage dans l'onglet, cadres (iframes) compris, et additionne les résultats.
 // Un cadre d'un autre site peut être inaccessible : dans ce cas on remplit au moins la page.
 // Utilisé par le popup et le service worker (pas par le script injecté).
-globalThis.AF_fillTab = async function (tabId, files) {
+//
+// options.auto : remplissage lancé seul sur la page suivante d'un Google Forms (bandeau adapté,
+// aucun bandeau si la page n'a rien à remplir). Sans options.auto, c'est vous qui avez demandé
+// le remplissage : l'onglet est alors armé pour les pages suivantes si l'option est active.
+globalThis.AF_fillTab = async function (tabId, files, options) {
+  const auto = !!(options && options.auto);
+  const run = async (target) => {
+    await chrome.scripting.executeScript({ target, func: (a) => { globalThis.__AF_auto = a; }, args: [auto] });
+    return chrome.scripting.executeScript({ target, files });
+  };
   let results;
   try {
-    results = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files });
+    results = await run({ tabId, allFrames: true });
   } catch (err) {
-    results = await chrome.scripting.executeScript({ target: { tabId }, files });
+    results = await run({ tabId });
+  }
+  if (!auto && globalThis.AF_armGformTab) {
+    try {
+      const state = await globalThis.AF_loadState();
+      await globalThis.AF_armGformTab(tabId, state.settings);
+    } catch (err) {
+      console.warn("AutoRemplir : pages suivantes non activées pour cet onglet.", err);
+    }
   }
   const parts = (results || []).map(r => r && r.result).filter(Boolean);
   if (!parts.length) return null;
