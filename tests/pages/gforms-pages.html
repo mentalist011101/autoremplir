@@ -1,0 +1,22 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><body>
+<!-- Google Forms à plusieurs sections : la page 1 est affichée, la page 2 la remplace
+     sans rechargement (tests/run.mjs appelle window.__nextPage()). Sert aux tests de
+     shared/gforms.js (surveillance des pages suivantes) et du mode automatique du remplissage. -->
+<form>
+<div role="list" id="questions">
+ <div role="listitem"><div role="heading" id="h1">Nom(s) et prénom(s) <span>*</span></div><input type="text" aria-labelledby="h1" placeholder="Votre réponse"></div>
+ <div role="listitem"><div role="heading" id="h2">Adresse e-mail</div><input type="email" aria-labelledby="h2"></div>
+</div>
+<div role="button" id="suivant">Suivant</div>
+</form>
+<script>
+window.__nextPage = () => {
+  document.getElementById('questions').innerHTML =
+    '<div role="listitem"><div role="heading" id="h3">Ville de résidence</div><input id="ville" type="text" aria-labelledby="h3" placeholder="Votre réponse"></div>' +
+    '<div role="listitem"><div role="heading" id="h4">Nom et prénom du père</div><input id="pere" type="text" aria-labelledby="h4" placeholder="Votre réponse"></div>';
+};
+window.__confirmation = () => {
+  document.querySelector('form').innerHTML = '<p>Votre réponse a été enregistrée.</p>';
+};
+</script>
+</body></html>
