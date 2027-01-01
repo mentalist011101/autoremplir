@@ -177,13 +177,25 @@ function settingsToForm() {
   $("set-overwrite").checked = !!state.settings.overwrite;
   $("set-highlight").checked = state.settings.highlight !== false;
   $("set-learn").checked = state.settings.learn !== false;
+  $("set-continue").checked = state.settings.continuePages === true;
+  $("continue-note").hidden = true;
+  // Option active mais accès retiré entre-temps (par exemple depuis chrome://extensions).
+  if (state.settings.continuePages) {
+    globalThis.AF_gformsPermitted().then((ok) => {
+      if (ok) return;
+      $("set-continue").checked = false;
+      showContinueNote("L'accès à docs.google.com/forms a été retiré : l'option est désactivée. Cochez-la pour la réactiver.");
+      markDirty();
+    });
+  }
 }
 
 function formToSettings() {
   state.settings = {
     overwrite: $("set-overwrite").checked,
     highlight: $("set-highlight").checked,
-    learn: $("set-learn").checked
+    learn: $("set-learn").checked,
+    continuePages: $("set-continue").checked
   };
 }
 
@@ -359,6 +371,10 @@ async function save() {
   knownSnippetIds = new Set(state.snippets.map(s => s.id));
   setDirty(false);
   renderCounts();
+  // Option désactivée : on rend aussi l'accès à docs.google.com/forms.
+  if (!state.settings.continuePages && await globalThis.AF_gformsPermitted()) {
+    chrome.permissions.remove({ origins: [globalThis.AF_GFORMS_ORIGIN] }).catch(() => {});
+  }
 }
 
 function setDirty(value) {
@@ -499,6 +515,30 @@ $("import").addEventListener("change", async (e) => {
 // ne remontent pas jusqu'au <form>, d'où l'écoute directe.
 $("profile-form").addEventListener("input", markDirty);
 ["set-learn", "set-highlight", "set-overwrite"].forEach(id => $(id).addEventListener("change", markDirty));
+
+// Pages suivantes des Google Forms : Chrome demande l'accès au moment où vous cochez.
+// (La demande doit partir directement du clic, sans attente avant.)
+function showContinueNote(text) {
+  $("continue-note").textContent = text;
+  $("continue-note").hidden = !text;
+}
+$("set-continue").addEventListener("change", (e) => {
+  markDirty();
+  showContinueNote("");
+  if (!e.target.checked) return;
+  chrome.permissions.request({ origins: [globalThis.AF_GFORMS_ORIGIN] }).then((granted) => {
+    if (granted) {
+      showContinueNote("Accès accordé. Cliquez sur Enregistrer pour activer l'option.");
+    } else {
+      e.target.checked = false;
+      showContinueNote("Accès refusé : l'option reste désactivée.");
+    }
+  }).catch((err) => {
+    e.target.checked = false;
+    showContinueNote("Chrome n'a pas pu demander l'accès : l'option reste désactivée.");
+    console.warn(err);
+  });
+});
 
 window.addEventListener("beforeunload", (e) => {
   if (dirty) { e.preventDefault(); e.returnValue = ""; }

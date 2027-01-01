@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="options.css">
   <script src="../shared/fields.js"></script>
   <script src="../shared/storage.js"></script>
+  <script src="../shared/gforms.js"></script>
 </head>
 <body class="paper-grain">
   <div class="layout">
@@ -109,6 +110,9 @@
           <span><strong>Entourer les champs remplis</strong><small>Un contour vert pour repérer d'un coup d'œil ce qui a été rempli.</small></span></label>
         <label class="switch"><input type="checkbox" id="set-overwrite" form="profile-form">
           <span><strong>Remplacer les champs déjà remplis</strong><small>Désactivé, l'extension ne touche jamais à ce que vous avez déjà saisi.</small></span></label>
+        <label class="switch"><input type="checkbox" id="set-continue" form="profile-form">
+          <span><strong>Continuer sur les pages suivantes des Google Forms</strong><small>Après « Suivant », remplir la nouvelle page d'un formulaire que vous avez déjà commencé à remplir dans le même onglet. Jamais d'envoi. Chrome vous demandera l'accès à docs.google.com/forms, retiré si vous désactivez l'option.</small></span></label>
+        <p id="continue-note" class="hint" hidden></p>
         <p class="hint">Raccourci clavier : <kbd>Alt+Shift+F</kbd> par défaut. Pour le changer, ouvrez <code>chrome://extensions/shortcuts</code>.</p>
       </section>
 
