@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
   "name": "AutoRemplir",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Remplit les formulaires (Google Forms, candidatures, inscriptions) avec votre profil, stocké uniquement dans votre navigateur.",
   "permissions": [
     "storage",
     "activeTab",
     "scripting",
     "contextMenus"
+  ],
+  "optional_host_permissions": [
+    "https://docs.google.com/forms/*"
   ],
   "background": {
     "service_worker": "background.js"
