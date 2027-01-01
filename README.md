@@ -19,6 +19,15 @@ Extension Chrome (Manifest V3) qui remplit les formulaires avec votre profil : G
 - Les champs déjà remplis ne sont pas modifiés (réglable).
 - Clic droit sur une page : **AutoRemplir → Remplir cette page**.
 
+## Google Forms à plusieurs pages
+
+Par défaut, il faut relancer le remplissage après chaque **Suivant**. Pour que l'extension continue seule, cochez **Continuer sur les pages suivantes des Google Forms** dans les réglages (page des profils, section 05), acceptez la demande d'accès de Chrome, puis **Enregistrer**.
+
+- Remplissez vous-même la première page (bouton, raccourci ou clic droit) : l'onglet est alors suivi **pour ce formulaire seulement**.
+- À chaque page suivante (ou nouvelle section affichée), l'extension remplit ce qu'elle reconnaît, avec les mêmes garde-fous, et affiche le bandeau « page suivante ». **Elle ne clique jamais sur Suivant ni sur Envoyer.**
+- Un Google Forms que vous n'avez pas commencé à remplir dans l'onglet n'est **jamais** rempli automatiquement. Ouvrir un autre formulaire dans l'onglet, fermer l'onglet ou le navigateur arrête le suivi.
+- L'accès demandé est limité à `https://docs.google.com/forms/*`. Il est rendu à Chrome quand vous décochez l'option et enregistrez.
+
 ## Profils multiples
 
 Créez plusieurs profils pour plusieurs contextes, par exemple « Étudiant » (e-mail personnel, école, statut étudiant) et « Pro » (e-mail professionnel, entreprise, poste). Boutons Nouveau, Dupliquer, Renommer, Supprimer sur la page des profils ; le profil utilisé pour remplir se choisit dans le popup. Les champs personnalisés sont propres à chaque profil.
@@ -89,6 +98,7 @@ La charte reprend celle du portfolio de l'auteur : papier, encre et rouille, omb
 - `storage` : enregistrer le profil localement.
 - `activeTab` + `scripting` : injecter le script **uniquement** dans l'onglet où vous cliquez, utilisez le raccourci ou le menu du clic droit. L'extension ne lit aucune autre page.
 - `contextMenus` : le menu du clic droit (remplir, insérer une réponse).
+- `https://docs.google.com/forms/*` (**facultative**, demandée seulement si vous activez les pages suivantes des Google Forms) : repérer l'affichage d'une nouvelle page de formulaire et la remplir. Le script qui tourne sur ces pages ne lit ni votre profil ni vos réponses ; il prévient seulement l'extension qu'une page est affichée.
 
 ## Structure
 
@@ -99,16 +109,18 @@ extension/                   dossier à charger dans Chrome
   shared/fields.js           champs du profil, règles FR/EN, termes « tiers », synonymes
   shared/storage.js          format du stockage (profils, réponses), migration v0.1
   shared/insert.js           insertion d'une réponse au curseur, bandeau d'information
+  shared/gforms.js           pages suivantes des Google Forms : identifiant du formulaire, onglet suivi
   ui/theme.css               charte commune (couleurs, polices, boutons, champs, mode sombre)
   fonts/                     polices embarquées et leurs licences
   content/filler.js          reconnaissance et remplissage (injecté à la demande)
+  content/gforms-pages.js    signale une nouvelle page de Google Forms (seulement si l'option est active)
   popup/                     bouton « Remplir cette page » et résumé
   options/                   page « Profils et réponses », export / import JSON
   icons/
 tests/
   pages/                     formulaires d'essai : Google Forms, classique, anglais, questions à choix,
                              77 libellés pièges FR/EN, questions ouvertes, pots de miel, formats,
-                             apprentissage des saisies…
+                             apprentissage des saisies, Google Forms à plusieurs pages…
   run.mjs                    exécute l'extension sur chaque page et vérifie chaque champ
 .github/workflows/tests.yml  lance les tests à chaque push et pull request
 ```
@@ -123,6 +135,6 @@ npm install
 npm test                      # CHROME_PATH=/chemin/vers/chrome si Chrome n'est pas trouvé
 ```
 
-Les tests vérifient aussi l'apprentissage (`learning.html` : ils tapent au clavier dans chaque champ, puis contrôlent les suggestions enregistrées), l'insertion des réponses (`snippets.html`), la lecture de l'ancien format de stockage et la réparation de données abîmées. Ils sont relancés automatiquement par GitHub Actions à chaque push.
+Les tests vérifient aussi l'apprentissage (`learning.html` : ils tapent au clavier dans chaque champ, puis contrôlent les suggestions enregistrées), l'insertion des réponses (`snippets.html`), la lecture de l'ancien format de stockage et la réparation de données abîmées, ainsi que les pages suivantes des Google Forms (`gforms-pages.html` : reconnaissance des adresses, signal à chaque nouvelle section, bandeau « page suivante », onglet suivi seulement pour le formulaire rempli à la main). Ils sont relancés automatiquement par GitHub Actions à chaque push.
 
 Pour ajouter un cas : copiez un formulaire réel qui pose problème dans `tests/pages/`, ajoutez les `data-expect`, corrigez `shared/fields.js` jusqu'à ce que `npm test` passe.
