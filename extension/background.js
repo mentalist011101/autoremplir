@@ -1,8 +1,10 @@
 // Service worker : raccourci clavier et menu du clic droit.
 // Le raccourci et le menu donnent la permission « activeTab » sur l'onglet, comme un clic
 // sur l'icône : l'extension n'accède à une page que lorsque vous le demandez.
+// Seule exception, si vous l'activez : les pages suivantes d'un Google Forms que vous avez
+// commencé à remplir dans l'onglet (voir shared/gforms.js).
 
-importScripts("shared/storage.js");
+importScripts("shared/storage.js", "shared/gforms.js");
 
 const FILL_FILES = ["shared/fields.js", "shared/storage.js", "content/filler.js"];
 
@@ -109,13 +111,67 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.snippets) scheduleMenuRebuild();
   if (changes.suggestions) updateBadge().catch(() => {});
+  if (changes.settings) scheduleGformsSync();
 });
 
-chrome.runtime.onStartup.addListener(() => { scheduleMenuRebuild(); updateBadge().catch(() => {}); });
+// ---------- Pages suivantes des Google Forms (option, désactivée par défaut) ----------
+// Le script de surveillance n'est enregistré que si l'option est active ET que vous avez
+// accordé l'accès à docs.google.com/forms. Sinon il est retiré.
+async function syncGformsScript() {
+  const state = await globalThis.AF_loadState();
+  const wanted = state.settings.continuePages && await globalThis.AF_gformsPermitted();
+  const id = globalThis.AF_GFORMS_SCRIPT_ID;
+  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
+  if (wanted && !existing.length) {
+    await chrome.scripting.registerContentScripts([{
+      id,
+      matches: [globalThis.AF_GFORMS_ORIGIN],
+      js: ["shared/gforms.js", "content/gforms-pages.js"],
+      runAt: "document_idle",
+      allFrames: false
+    }]);
+  } else if (!wanted && existing.length) {
+    await chrome.scripting.unregisterContentScripts({ ids: [id] });
+  }
+  return wanted;
+}
+let gformsQueue = Promise.resolve();
+function scheduleGformsSync() {
+  gformsQueue = gformsQueue.then(syncGformsScript).catch((e) => console.warn("AutoRemplir : pages suivantes", e));
+  return gformsQueue;
+}
+globalThis.AF_syncGformsScript = scheduleGformsSync;
+
+// Une nouvelle page de Google Forms est affichée : on la remplit seulement si vous avez
+// rempli ce même formulaire dans cet onglet (page principale, pas un cadre).
+async function handleGformPage(formKey, sender) {
+  const tabId = sender && sender.tab && sender.tab.id;
+  if (tabId == null || sender.frameId !== 0 || sender.id !== chrome.runtime.id) return { ok: false };
+  if (globalThis.AF_gformKey(sender.url || sender.tab.url) !== formKey) return { ok: false };
+  const state = await globalThis.AF_loadState();
+  if (!(await globalThis.AF_shouldFillGformPage(tabId, formKey, state.settings))) return { ok: false };
+  return { ok: true, result: await globalThis.AF_fillTab(tabId, FILL_FILES, { auto: true }) };
+}
+globalThis.AF_handleGformPage = handleGformPage;
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== "af-gform-page" || typeof msg.formKey !== "string") return false;
+  handleGformPage(msg.formKey, sender)
+    .then(sendResponse)
+    .catch((err) => { console.warn("AutoRemplir : page suivante non remplie.", err); sendResponse({ ok: false }); });
+  return true;   // réponse asynchrone
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => { globalThis.AF_disarmGformTab(tabId).catch(() => {}); });
+chrome.permissions.onAdded.addListener(() => { scheduleGformsSync(); });
+chrome.permissions.onRemoved.addListener(() => { scheduleGformsSync(); });
+
+chrome.runtime.onStartup.addListener(() => { scheduleMenuRebuild(); updateBadge().catch(() => {}); scheduleGformsSync(); });
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await globalThis.AF_loadState({ migrate: true });   // v0.1 -> profils multiples
   await scheduleMenuRebuild();
   await updateBadge().catch(() => {});
+  await scheduleGformsSync();
   if (reason === "install") chrome.runtime.openOptionsPage();
 });
